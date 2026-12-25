@@ -1,0 +1,25 @@
+# Contributing
+
+Open an issue before starting a large change. Small fixes can go straight to a pull request. English and Spanish are both fine; most code comments are in Spanish.
+
+## Build and test
+
+```sh
+swift build && scripts/test.py
+swift build -c release && scripts/stress.py   # optional: 300 sessions, 60 terminals
+```
+
+The tests use a temporary folder and don't touch your agent settings or sessions. They do open Ping on your screen. Run `scripts/test.py` before you open a pull request.
+
+To check the design, save a picture of every screen: `.build/debug/Ping --shots /tmp/ping-shots --lang en`
+
+## Where things are
+
+- `Sources/PingCore`: the protocol, and replies in each agent's format.
+- `Sources/ping-hook`: the command the agents' hooks run. It talks to the app through `~/.ping/ping.sock`.
+- `Sources/Ping`: the app. `Store` holds the state, `Views` the interface and `PingPanel` the window.
+- `spike/`: early experiments with the agents' hooks, with results.
+
+## Interface text
+
+Write the Spanish text in the code as `T("…")` and add its English version to `Lang.swift`. The tests fail if a translation is missing or unused.

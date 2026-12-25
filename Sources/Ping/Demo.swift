@@ -8,52 +8,52 @@ import PingCore
             Session(id: id, agent: a, name: name, cwd: "/x/" + repo, st: st, since: Date(timeIntervalSinceNow: -sec), last: last)
         }
         let x = n == "idle" ? St.idle : .run
-        var l = [mk("1", .claude, "Rotación de tokens", "api", x, 252, "Estoy moviendo la revocación después de emitir el token nuevo."),
-                 mk("2", .claude, "Migración de usuarios", "db", ["wait", "panel", "long", "plan"].contains(n) ? .wait : x, 98, "La migración está lista para probarse."),
-                 mk("3", .codex, "Tests inestables", "web", x, 41, "He encontrado el test que falla a veces."),
-                 mk("4", .claude, "Iconos nuevos", "web", ["done", "panel", "detail"].contains(n) ? .done : .idle, 360, "He cambiado los 14 iconos y el build pasa. Falta revisar el modo claro."),
-                 mk("5", .codex, "Documentar la API", "docs", .idle, 2820, "Documentados los 9 endpoints públicos.")]
-        if n == "ask" { l[2] = mk("3", .claude, "Tests inestables", "web", .wait, 41, "") }
+        var l = [mk("1", .claude, "Token rotation", "api", x, 252, "Moving the revocation to after the new token is issued."),
+                 mk("2", .claude, "User migration", "db", ["wait", "panel", "long", "plan"].contains(n) ? .wait : x, 98, "The migration is ready to test."),
+                 mk("3", .codex, "Flaky tests", "web", x, 41, "Found the test that sometimes fails."),
+                 mk("4", .claude, "New icons", "web", ["done", "panel", "detail"].contains(n) ? .done : .idle, 360, "Replaced all 14 icons and the build passes. Light mode still needs a check."),
+                 mk("5", .codex, "Document the API", "docs", .idle, 2820, "All 9 public endpoints are documented.")]
+        if n == "ask" { l[2] = mk("3", .claude, "Flaky tests", "web", .wait, 41, "") }
         if n == "empty" { l = [] }
-        for (i, t, b) in [(0, nil, "main"), (1, "alta-email", "feat/alta-email"), (2, nil, "main"), (3, "iconos-nuevos", "iconos-nuevos")] as [(Int, String?, String)] where i < l.count { l[i].place = Place(main: l[i].cwd, tree: t, branch: b) }
+        for (i, t, b) in [(0, nil, "main"), (1, "email-signup", "feat/email-signup"), (2, nil, "main"), (3, "new-icons", "new-icons")] as [(Int, String?, String)] where i < l.count { l[i].place = Place(main: l[i].cwd, tree: t, branch: b) }
         s.sessions = Dictionary(uniqueKeysWithValues: l.map { ($0.id, $0) }); s.selected = nil
         func rq(_ id: String, _ t: String, _ i: JSON, _ sug: [JSON] = []) -> Request { Request(agent: .claude, session: id, event: ["tool_name": t, "tool_input": i, "permission_suggestions": sug]) }
         let cmd = "npm run db:migrate -- --env staging"
         let rule: [JSON] = [["type": "addRules", "behavior": "allow", "destination": "localSettings", "rules": [["toolName": "Bash", "ruleContent": cmd]]]]
         let md = """
-        ## Hecho: rotación de tokens
-        He cambiado **`session.ts`** para que la revocación vaya *después* de emitir el token. Detalles en [session.ts](src/auth/session.ts#L42) y en la [guía](https://example.com).
+        ## Done: token rotation
+        Changed **`session.ts`** so revocation happens *after* the token is issued. Details in [session.ts](src/auth/session.ts#L42) and the [guide](https://example.com).
 
-        1. Emitir el token nuevo
-        2. Revocar el anterior
-           - solo si `exp` ya pasó
-           - ~~siempre~~
-        - [x] Tests en verde
-        - [ ] Probar en staging
+        1. Issue the new token
+        2. Revoke the old one
+           - only if `exp` has passed
+           - ~~always~~
+        - [x] Tests passing
+        - [ ] Test on staging
 
         ```ts
         const next = await issue(user)
-        await db.sessions.revoke(old.id) // después, no antes
+        await db.sessions.revoke(old.id) // after, not before
         ```
 
-        | Caso | Antes | Ahora |
+        | Case | Before | Now |
         |---|---|---|
-        | Sesión activa | se cerraba | **sigue** |
-        | Caducada | `401` | `401` |
+        | Active session | was closed | **stays open** |
+        | Expired | `401` | `401` |
 
-        > Ojo: hay que desplegar primero la migración.
+        > Note: deploy the migration first.
 
         ---
-        ¿Lo subo?
+        Shall I push it?
         """
-        s.demoFiles = n == "files" ? ["/System/Library/CoreServices/DefaultDesktop.heic", "/x/web/informe final de ventas.pdf"].map { URL(fileURLWithPath: $0) } : []
+        s.demoFiles = n == "files" ? ["/System/Library/CoreServices/DefaultDesktop.heic", "/x/web/final sales report.pdf"].map { URL(fileURLWithPath: $0) } : []
         if n == "md" || n == "md2" { s.sessions["4"]?.last = n == "md" ? md : "```ts" + md.components(separatedBy: "```ts")[1]; s.sessions["4"]?.st = .done; s.requests = [] }
         switch n {
         case "planedit": s.requests = [rq("2", "ExitPlanMode", ["plan": md])]; s.drafts[s.requests[0].id] = md
         case "mdplan": s.requests = [rq("2", "ExitPlanMode", ["plan": md])]
         case "wait", "panel": s.requests = [rq("2", "Bash", ["command": cmd], rule)]
-        case "ask": s.requests = [rq("3", "AskUserQuestion", ["questions": [["question": "¿Qué hago con el test que falla a veces?", "multiSelect": false, "options": [["label": "Arreglar la causa"], ["label": "Reintentar 3 veces"], ["label": "Omitirlo por ahora"]]] as JSON]])]
-        case "plan": s.requests = [rq("2", "ExitPlanMode", ["plan": "1. Añadir la columna email_verified\n2. Rellenarla desde el registro de altas\n3. Cambiar el login para exigirla\n4. Probar en staging"])]
+        case "ask": s.requests = [rq("3", "AskUserQuestion", ["questions": [["question": "What should I do with the flaky test?", "multiSelect": false, "options": [["label": "Fix the cause"], ["label": "Retry 3 times"], ["label": "Skip it for now"]]] as JSON]])]
+        case "plan": s.requests = [rq("2", "ExitPlanMode", ["plan": "1. Add the email_verified column\n2. Backfill it from the signup log\n3. Require it at login\n4. Test on staging"])]
         case "long": s.requests = [rq("2", "Bash", ["command": (1...30).map { "psql -c \"update users set shard = \($0) where id % 30 = \($0 - 1)\"" }.joined(separator: "\n")], rule)]
         default: s.requests = []
         }

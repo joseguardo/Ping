@@ -17,6 +17,6 @@ Claude Code 2.1.358 (protocolo de la extensión de VS Code) y 2.1.283 (terminal)
 - `codex queue` despierta en unos 6 s un hilo inactivo cargado en otro app-server.
 - Los hooks se cargan en app-server solo si la raíz del repo es de confianza, y quedan `untrusted` hasta aprobarlos.
 - `--dangerously-bypass-hook-trust` no los activó en app-server.
-- SIN PROBAR: ejecución real de los hooks de Codex y su `PermissionRequest`. Requiere que Jose los apruebe.
+- SIN PROBAR: ejecución real de los hooks de Codex y su `PermissionRequest`. Requiere que el usuario los apruebe.
 
 Ojo: `thread/start` con `workspace-write` añade el proyecto como de confianza en `~/.codex/config.toml`.

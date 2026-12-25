@@ -3,7 +3,8 @@ import Foundation
 /// Idioma de la interfaz. No afecta a lo que reciben los agentes.
 enum Lang: String, CaseIterable { case es, en
     static let testing = ProcessInfo.processInfo.environment["PING_TEST"] == "1"   // las pruebas comparan textos en español
-    static var now = testing ? .es : UserDefaults.standard.string(forKey: "lang").flatMap(Lang.init) ?? .es
+    static var now = testing ? .es : UserDefaults.standard.string(forKey: "lang").flatMap(Lang.init) ?? system
+    static var system: Lang { Locale.preferredLanguages.first?.hasPrefix("es") == true ? .es : .en }
     var name: String { self == .es ? "Español" : "English" }
 }
 /// Texto en el idioma elegido. La clave es el texto en español; cada `%@` se cambia por un argumento, en orden.

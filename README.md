@@ -1,43 +1,49 @@
 # Ping
 
-Panel flotante para macOS que avisa cuando tus agentes (Claude Code y Codex) terminan o te necesitan, y deja responderles sin cambiar de ventana.
+[Español](README.es.md)
 
-    scripts/build.sh                  # compila dist/Ping.app
-    open dist/Ping.app --args --demo  # demo con datos falsos
-    swift build && scripts/test.py    # pruebas, aisladas de tu configuración
-    swift build -c release && scripts/stress.py    # estrés: 300 sesiones, 60 terminales, avisos cruzados, Ping colgado o reiniciado
-    scripts/install.py --dry-run      # qué cambiaría al instalar
-    scripts/install.py                # instala y conecta los hooks
-    scripts/install.py --uninstall    # quita solo lo que añadió Ping
+A floating macOS panel that tells you when Claude Code or Codex finishes or needs you, and lets you reply without switching windows.
 
-Clic: abrir. Arrastrar: mover (junto a un borde cambia de orientación). Clic derecho: opciones y salir. «Ocultar» encoge el panel; el botón de encendido, junto a la tuerca, cierra Ping: deja de escuchar a los agentes hasta que abras `~/Applications/Ping.app` o vuelvas a iniciar sesión en el Mac. El sol o la luna, junto a «ir allí», cambia entre claro y oscuro.
+![Ping showing five agent sessions grouped by project](docs/panel.png)
 
-La tuerca del panel inicial abre la configuración: idioma de Ping (español o inglés; no cambia el de los agentes) y sonido del aviso: uno de macOS, un archivo tuyo (MP3, WAV, M4A, AIFF…) o ninguno. Del archivo se guarda una copia en `~/.ping/sound` y suenan 5 segundos como mucho. Los textos en inglés están en `Lang.swift`.
+![A permission request from Claude, with buttons to allow or deny it](docs/approval.png)
 
-Dentro de una sesión: el clip adjunta archivos (también se pueden arrastrar), la cámara captura la pantalla y `>_` abre una terminal en la misma carpeta que la sesión. Las terminales siguen vivas al ocultarlas, no al salir de Ping.
+## Install
 
-Planes de Claude: aprobar, editar el texto y aprobar tu versión, o pedir cambios con un comentario. `+` en un proyecto abre una sesión nueva de Claude en la extensión de VS Code, con el prompt escrito a falta de pulsar Intro; el `+` general deja elegir carpeta. En modo plan, sin restricciones o sin VS Code, se abre en una terminal de Ping: esas sesiones se cierran al salir de Ping y se retoman con `claude --resume`. Las flechas en diagonal amplían la zona de lectura. Ping da por creada la sesión de VS Code cuando la ve abierta en esa carpeta; si no aparece en 30 s, avisa.
+You need macOS 14 or later, Swift 6.1 (it comes with Xcode 16.3) and Python 3.
 
-Mensajes a una sesión de Claude: tienen que entrar por donde escribes tú. Lo que llega por un hook, Claude lo recibe como aviso automático y no lo acepta como aprobación.
-- En una terminal de Ping: lo escribe en ella y pulsa Intro. Si Claude está ocupado o esperando un permiso, sale al terminar.
-- En VS Code: lo copia y abre la sesión; tú pegas con ⌘V y pulsas Intro. La extensión no acepta texto en una sesión ya abierta. Sustituye lo que tuvieras copiado.
-- En otra terminal: sigue yendo por el hook, y Ping lo avisa.
+```sh
+git clone https://github.com/joseguardo/Ping.git
+cd Ping
+scripts/build.sh
+scripts/install.py
+```
 
-La `×` de cada sesión de Claude en la lista la termina (pide un segundo clic): se cierra su proceso y, si en 5 s no ha salido, se fuerza. La conversación queda guardada y se retoma con `claude --resume`. Codex no la tiene: varias sesiones comparten un mismo proceso.
+The installer copies the app to `~/Applications`, starts it at login, and adds hooks to `~/.claude/settings.json` and `~/.codex/hooks.json`. It backs up each existing file before changing it. Codex also asks you to approve the hooks once, with `/hooks`.
 
-«Aprobar todo» (en la tarjeta de permiso o dentro de la sesión; pide un segundo clic) permite sin preguntar lo que pida esa sesión, de Claude o de Codex. Las preguntas y los planes siguen llegando, y las reglas `deny` siguen mandando. Se apaga con un clic, al cerrar la sesión o al salir de Ping. En una sesión nueva, «Sin restricciones» abre Claude con `--permission-mode bypassPermissions`. Un cuadrado de color marca las sesiones que no preguntan.
+- Try it without installing: `open dist/Ping.app --args --demo`
+- See what the installer would change: `scripts/install.py --dry-run`
+- Uninstall, removing only what Ping added: `scripts/install.py --uninstall`
 
-Cada sesión muestra su worktree y su rama («principal» si es la copia normal del repositorio), también si cambia a mitad de sesión. Los worktrees se agrupan con su repositorio.
+## What it does
 
-## Cómo funciona
-Los hooks llaman a `ping-hook`, que habla con la app por `~/.ping/ping.sock`. Si Ping está cerrado, sale sin decir nada y el agente pregunta donde siempre. Ping nunca aprueba nada solo.
+- Shows every session by project, with its worktree and branch.
+- Lets you answer permission requests, questions and plans. You can edit a plan before approving it.
+- Opens new Claude sessions, and terminals in the same folder as a session.
+- Attaches files and screenshots.
+- Works in English and Spanish.
 
-- `Sources/PingCore`: protocolo y respuestas en el formato de cada agente.
-- `Sources/ping-hook`: lo que ejecutan los hooks.
-- `Sources/Ping`: la app. `Store` lleva el estado, `Views` la interfaz, `PingPanel` la ventana.
-- Terminal: [SwiftTerm](https://github.com/migueldeicaza/SwiftTerm) 1.21.0 (MIT).
-- Las capturas se guardan en `~/.ping/files` y se borran a los 7 días. Al agente se le pasa la ruta.
-- Icono: `AppIcon.swift` lo dibuja y lo cambia con el modo claro u oscuro del sistema (no con el del panel). Con Ping cerrado se queda el último.
-- `prototypes/`: referencia visual. `spike/`: prueba de viabilidad y resultados.
+## Good to know
 
-Codex exige aprobar los hooks una vez con `/hooks`.
+- Ping approves nothing by itself, except in sessions where you turn on "Approve all". Your `deny` rules still apply there.
+- If Ping is closed, your agents ask you in their usual place.
+- The VS Code extension doesn't accept text in a session that is already open. Ping copies your message and opens the session, and you paste it.
+- Codex support is less tested than Claude Code. See [TODO.md](TODO.md) (in Spanish).
+
+## Contributing
+
+Bug reports and pull requests are welcome, in English or Spanish. See [CONTRIBUTING.md](CONTRIBUTING.md).
+
+## License
+
+[MIT](LICENSE). The built-in terminal is [SwiftTerm](https://github.com/migueldeicaza/SwiftTerm), also MIT.
