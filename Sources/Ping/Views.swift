@@ -204,7 +204,7 @@ struct Tools: View {
     @ObservedObject var s: Store
     var body: some View {
         HStack(spacing: 6) {
-            Hover { Files.folder { s.creating = $0 } } c: { Text("+").foregroundStyle(Color.dim).frame(width: 20, height: 22) }.help(T("Nueva sesión en otra carpeta")).accessibilityLabel(T("Nueva sesión en otra carpeta"))
+            Hover { let form = NSEvent.modifierFlags.contains(.option); Files.folder { s.new($0, form: form) } } c: { Text("+").foregroundStyle(Color.dim).frame(width: 20, height: 22) }.help(T("Nueva sesión en otra carpeta") + ". " + T("Con ⌥: escribir el prompt aquí o elegir el modo")).accessibilityLabel(T("Nueva sesión en otra carpeta"))
             Hover { s.vertical.toggle() } c: {
                 Rectangle().strokeBorder(Color.dim).frame(width: s.vertical ? 12 : 6, height: s.vertical ? 6 : 12).frame(width: 24, height: 22)
             }.help(s.vertical ? T("Poner en horizontal") : T("Poner en vertical"))
@@ -266,7 +266,7 @@ struct Panel: View {
         return HStack(spacing: 8) {
             Text(p.name).foregroundStyle(p.sessions.contains { $0.st == .wait } ? Color.accent : .fg).lineLimit(1).truncationMode(.head).help(p.id)
             Spacer(minLength: 0)
-            if !p.id.isEmpty { Hover { s.creating = p.id } c: { Text("+").foregroundStyle(Color.dim).frame(width: 22, height: 22) }.help(T("Nueva sesión en %@", p.name)).accessibilityLabel(T("Nueva sesión en %@", p.name)) }
+            if !p.id.isEmpty { Hover { s.new(p.id, form: NSEvent.modifierFlags.contains(.option)) } c: { Text(s.opening == p.id ? "…" : "+").foregroundStyle(Color.dim).frame(width: 22, height: 22) }.help(T("Nueva sesión en %@", p.name) + ". " + T("Con ⌥: escribir el prompt aquí o elegir el modo")).accessibilityLabel(T("Nueva sesión en %@", p.name)) }
             if !p.id.isEmpty { Hover { s.terminal(p) } c: { Text(">_").font(mono(11)).foregroundStyle(live ? Color.accent : .dim).frame(width: 26, height: 22) }.help(T("Terminal en %@", p.name)) }
         }.padding(.leading, 12).padding(.trailing, 6).frame(height: 24).background(Color.head)
     }
@@ -293,15 +293,17 @@ struct ProjectTerm: View {
 /// Empezar una sesión de Claude: carpeta, modo plan y primer prompt.
 struct NewSession: View {
     @ObservedObject var s: Store; let cwd: String
-    @State private var plan = false
-    @State private var free = false
+    @State private var plan: Bool
+    @State private var free: Bool
+    /// Parte del modo con el que VS Code abre las sesiones.
+    init(s: Store, cwd: String) { self.s = s; self.cwd = cwd; _plan = State(initialValue: s.editors.mode == "plan"); _free = State(initialValue: s.editors.mode == "bypassPermissions") }
     var body: some View {
         VStack(spacing: 0) {
             HStack { Text(T("Nueva sesión")).fontWeight(.medium).foregroundStyle(Color.strong); Spacer(); Hover { s.creating = nil } c: { Text(T("volver")).foregroundStyle(Color.dim).frame(height: 22) } }.padding(.horizontal, 12).frame(height: 30)
             HLine(); Facts([(T("agente"), "Claude"), (T("carpeta"), (cwd as NSString).lastPathComponent)]).help(cwd); HLine()
             if s.opening != nil { Text(T("Abriendo VS Code…")).foregroundStyle(Color.dim).padding(.horizontal, 12).padding(.vertical, 11).frame(maxWidth: .infinity, alignment: .leading) }
             else { Input(placeholder: T("Primer prompt"), focus: true, fill: false, attach: (s, cwd, { s.note = $0 })) { go($0, $1) } }
-            Text(plan || free || !Jump.installed ? (Jump.installed ? T("En una terminal de Ping: VS Code no deja elegir el modo desde fuera") : T("En una terminal de Ping")) : T("En VS Code: el prompt queda escrito, pulsa Intro allí"))
+            Text(!s.fits(plan: plan, free: free) ? (Jump.installed ? T("En una terminal de Ping: VS Code no deja elegir el modo desde fuera") : T("En una terminal de Ping")) : T("En VS Code: el prompt queda escrito, pulsa Intro allí"))
                 .foregroundStyle(Color.dim).padding(.horizontal, 12).padding(.bottom, 8).frame(maxWidth: .infinity, alignment: .leading)
             if let note = s.note { Text(note).foregroundStyle(Color.accent).padding(.horizontal, 12).padding(.bottom, 8).frame(maxWidth: .infinity, alignment: .leading) }
             HLine()

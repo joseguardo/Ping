@@ -57,6 +57,7 @@ private let english: [String: String] = [
     "Nueva sesión": "New session",
     "agente": "agent", "carpeta": "folder", "repo": "repo", "estado": "status", "sesión": "session",
     "Abriendo VS Code…": "Opening VS Code…",
+    "Con ⌥: escribir el prompt aquí o elegir el modo": "With ⌥: write the prompt here or choose the mode",
     "Primer prompt": "First prompt",
     "En una terminal de Ping": "In a Ping terminal",
     "En una terminal de Ping: VS Code no deja elegir el modo desde fuera": "In a Ping terminal: VS Code doesn't let other apps choose the mode",
@@ -100,6 +101,7 @@ private let english: [String: String] = [
     "En cola en Codex": "Queued in Codex",
     "Codex no aceptó el mensaje: «%@»": "Codex didn't accept the message: “%@”",
     "Esta sesión aún no está conectada a Ping. Escribe en ella una vez.": "This session isn't connected to Ping yet. Write in it once.",
+    "Pegado en VS Code: pulsa Intro allí": "Pasted in VS Code: press Return there",
     "Copiado: pégalo en VS Code con ⌘V y pulsa Intro": "Copied: paste it in VS Code with ⌘V and press Return",
     // Terminales
     "La carpeta %@ no existe. Esta terminal está en tu carpeta personal.": "The folder %@ doesn't exist. This terminal is in your home folder.",

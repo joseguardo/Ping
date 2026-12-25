@@ -9,7 +9,7 @@ let args = CommandLine.arguments, env = ProcessInfo.processInfo.environment
 
 @MainActor final class App: NSObject, NSApplicationDelegate {
     let store = Store(), server = SocketServer()
-    var panel: PingPanel!, bag = Set<AnyCancellable>(), timer: Timer?
+    var panel: PingPanel!, bag = Set<AnyCancellable>(), timer: Timer?, beat: Timer?
 
     func applicationDidFinishLaunching(_ n: Notification) {
         panel = PingPanel(store); store.panel = panel; store.theme(); Files.clean()
@@ -18,10 +18,11 @@ let args = CommandLine.arguments, env = ProcessInfo.processInfo.environment
         else {
             let test = env["PING_TEST"] == "1"
             guard server.start({ [store] m, c in
-                if test, let t = m["test"] as? String { Demo.command(store, t, m, c) } else { store.receive(m, c) }
+                if test, let t = m["test"] as? String { Demo.command(store, t, m, c) } else if m["editor"] != nil { store.editors.receive(m, c) } else { store.receive(m, c) }
             }) else { print(T("Ping ya está abierto.")); return NSApp.terminate(nil) }
             store.sync()
             timer = Timer.scheduledTimer(withTimeInterval: 2, repeats: true) { [store] _ in MainActor.assumeIsolated { store.sync() } }
+            beat = Timer.scheduledTimer(withTimeInterval: 0.5, repeats: true) { [store] _ in MainActor.assumeIsolated { store.pulse() } }
         }
         AppIcon.follow()
         panel.place(false); panel.orderFrontRegardless()

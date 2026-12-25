@@ -37,8 +37,20 @@ def merge(path, hooks):
     with open(tmp, "w") as f: f.write(new)
     if old is not None: shutil.copymode(path, tmp)
     os.replace(tmp, path)
+VSIX, EXT = f"{ROOT}/dist/ping-companion.vsix", "local.ping-companion"
+def companion():
+    """La extensión de Ping para VS Code, con el propio `code` de la app (no hace falta tenerlo en el PATH)."""
+    app = subprocess.run(["osascript", "-e", 'POSIX path of (path to application id "com.microsoft.VSCode")'], capture_output=True, text=True).stdout.strip()
+    code = app + "Contents/Resources/app/bin/code"
+    if not app or not os.path.exists(code): return print("VS Code      no está: Ping abrirá las sesiones en su terminal")
+    def run(*a): return subprocess.run([code, *a], capture_output=True, text=True)
+    if UN and EXT not in run("--list-extensions").stdout.split(): return
+    print("cambia      ", "VS Code", "->", "sin " + EXT if UN else EXT)
+    if DRY: return
+    r = run("--uninstall-extension", EXT) if UN else run("--install-extension", VSIX, "--force")
+    if r.returncode: print("VS Code      no se ha podido:", (r.stderr or r.stdout).strip()[-300:], "\n             Ping sigue funcionando con enlaces")
 def launchctl(*a): return subprocess.run(["launchctl", *a], capture_output=True, text=True)
-if not UN and not os.path.exists(f"{ROOT}/dist/Ping.app"): sys.exit("Falta dist/Ping.app: ejecuta antes scripts/build.sh")
+if not UN and not all(map(os.path.exists, (f"{ROOT}/dist/Ping.app", VSIX))): sys.exit("Falta dist/: ejecuta antes scripts/build.sh")
 me = f"gui/{os.getuid()}"
 if UN:   # primero los hooks, luego la app
     merge(f"{H}/.claude/settings.json", CLAUDE); merge(f"{H}/.codex/hooks.json", CODEX)
@@ -59,4 +71,5 @@ if not UN:
     merge(f"{H}/.claude/settings.json", CLAUDE); merge(f"{H}/.codex/hooks.json", CODEX)
     if not DRY and not NOL:
         r = launchctl("bootstrap", me, AGENT); print("arranque     " + ("correcto" if r.returncode == 0 else r.stderr.strip()))
+companion()
 print("Simulacro: no se ha cambiado nada." if DRY else "Ping desinstalado." if UN else "Ping instalado.")

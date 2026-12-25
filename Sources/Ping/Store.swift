@@ -41,7 +41,7 @@ struct Project: Identifiable { let id: String, name: String, sessions: [Session]
     @Published var note: String?      // aviso del formulario de sesión nueva
     var retry: (() -> Void)?
     var drafts: [UUID: String] = [:]  // planes a medio editar: sobreviven a minimizar la tarjeta
-    let terms = Terminals()
+    let terms = Terminals(), editors = Editors()
     /// Zona de lectura ampliada.
     @Published var big = UserDefaults.standard.bool(forKey: "big") { didSet { UserDefaults.standard.set(big, forKey: "big") } }
     /// Alto máximo del texto ampliado, dejando sitio en pantalla para lo demás.
@@ -94,6 +94,7 @@ struct Project: Identifiable { let id: String, name: String, sessions: [Session]
     private var calls: [UUID: Call] = [:]      // peticiones que esperan decisión
     private var waiters: [String: Call] = [:]  // como mucho una espera de prompt por sesión
     private var waitAt: [String: Date] = [:]   // de qué momento es cada espera
+    private var asked: [UUID: Date] = [:]      // peticiones cuyo diálogo se ha visto abierto en Claude
     private var typed: [String: UUID] = [:]    // mensajes escritos en una terminal que Claude aún no ha confirmado
 
     var list: [Session] { sessions.values.sorted { ($0.st.rawValue, $1.since, $0.id) < ($1.st.rawValue, $0.since, $1.id) } }
@@ -215,7 +216,7 @@ struct Project: Identifiable { let id: String, name: String, sessions: [Session]
     }
     private func finish(_ rid: UUID, _ r: Reply) {
         calls.removeValue(forKey: rid)?.reply(r)
-        requests.removeAll { $0.id == rid }; drafts[rid] = nil
+        requests.removeAll { $0.id == rid }; drafts[rid] = nil; asked[rid] = nil
         if mode == .card, requests.isEmpty { mode = .min }
     }
 
@@ -306,26 +307,40 @@ struct Project: Identifiable { let id: String, name: String, sessions: [Session]
             s.notice = T("Esta sesión aún no está conectada a Ping. Escribe en ella una vez."); sessions[id] = s
         }
     }
-    /// La extensión no admite recibir texto en una sesión ya abierta: se copia y lo pega el usuario.
+    /// La extensión de Claude no admite recibir texto en una sesión ya abierta: se copia y lo pega la compañera de Ping o, si no puede, el usuario.
     private func toCode(_ t: String, _ s: inout Session) {
-        Jump.copy(t); Jump.vscode(s); s.notice = T("Copiado: pégalo en VS Code con ⌘V y pulsa Intro"); sessions[s.id] = s
+        let id = s.id, n = T("Copiado: pégalo en VS Code con ⌘V y pulsa Intro")
+        Jump.copy(t); s.notice = n; sessions[id] = s
+        Jump.vscode(s, editors, paste: t) { [weak self] in
+            if self?.sessions[id]?.notice == n { self?.sessions[id]?.notice = T("Pegado en VS Code: pulsa Intro allí") }
+        }
     }
     func open(_ id: String) {
         guard let s = sessions[id], !demo else { return }
         // Si corre en una terminal de Ping, «allí» es esa terminal.
         if let p = s.pid, let t = terms.owner(p) { terms.pick(t); terms.shown.insert(t.cwd); selected = nil; creating = nil; project = t.cwd; mode = .panel; return }
-        Jump.to(s)
+        Jump.to(s, editors)
     }
-    /// Sesión nueva de Claude en la extensión de VS Code, como las demás. Su enlace no admite elegir modo:
-    /// en modo plan, sin restricciones o si no hay VS Code, se abre en una terminal de Ping.
-    func start(_ text: String, in cwd: String, plan: Bool, free: Bool = false, files: [URL] = []) {
+    /// El «+»: directo a VS Code, donde se escribe el prompt. Con ⌥, o sin VS Code, el formulario.
+    func new(_ cwd: String, form: Bool) {
+        settings = false
+        if form || !Jump.installed { creating = cwd } else { start("", in: cwd, plan: false, asis: true) }
+    }
+    /// ¿Abre VS Code las sesiones en ese modo? No deja elegirlo desde fuera.
+    func fits(plan: Bool, free: Bool) -> Bool {
+        let m = editors.mode
+        return Jump.installed && (plan ? m == "plan" : free ? m == "bypassPermissions" : m != "plan" && m != "bypassPermissions")
+    }
+    /// Sesión nueva de Claude en la extensión de VS Code, como las demás. Si allí no se abriría en el modo pedido,
+    /// o no hay VS Code, se abre en una terminal de Ping. Con `asis` vale el modo que tenga VS Code.
+    func start(_ text: String, in cwd: String, plan: Bool, free: Bool = false, asis: Bool = false, files: [URL] = []) {
         guard opening == nil else { return }
         var d: ObjCBool = false
-        guard FileManager.default.fileExists(atPath: cwd, isDirectory: &d), d.boolValue else { note = T("Esa carpeta no existe"); return }
+        guard FileManager.default.fileExists(atPath: cwd, isDirectory: &d), d.boolValue else { creating = cwd; note = T("Esa carpeta no existe"); return }
         let t = text.trimmingCharacters(in: .whitespacesAndNewlines), p = t.isEmpty && files.isEmpty ? "" : Prompt.attach(t, files.map(\.path))
-        if !plan, !free, Jump.installed {
+        if asis || fits(plan: plan, free: free) {
             opening = cwd; note = nil; retry = nil
-            return Jump.new(cwd, prompt: p.isEmpty ? nil : p) { [weak self] r in
+            return Jump.new(cwd, prompt: p.isEmpty ? nil : p, editors) { [weak self] r in
                 guard let self else { return }
                 opening = nil
                 if r == .created { if creating == cwd { creating = nil }; return }
@@ -333,10 +348,10 @@ struct Project: Identifiable { let id: String, name: String, sessions: [Session]
                 // Sin «reintentar»: si el enlace sigue pendiente de aceptar, se crearían dos.
                 if r == .unseen { note = T("No veo la sesión nueva en VS Code. Si te pide permiso para abrir el enlace, acéptalo allí."); return }
                 note = T("VS Code no ha abierto Claude en esta carpeta. Si te pregunta si confías en ella, acepta y reintenta.")
-                retry = { [weak self] in self?.start(text, in: cwd, plan: false, files: files) }
+                retry = { [weak self] in self?.start(text, in: cwd, plan: plan, free: free, asis: asis, files: files) }
             }
         }
-        terms.add(cwd, claude: (plan || free ? ["--permission-mode", plan ? "plan" : "bypassPermissions"] : []) + (p.isEmpty ? [] : ["--", p]))
+        terms.add(cwd, claude: (plan || free || Jump.installed ? ["--permission-mode", plan ? "plan" : free ? "bypassPermissions" : "default"] : []) + (p.isEmpty ? [] : ["--", p]))
         terms.shown.insert(cwd); creating = nil; selected = nil; project = cwd
     }
 
@@ -353,15 +368,7 @@ struct Project: Identifiable { let id: String, name: String, sessions: [Session]
             let isNew = sessions[id] == nil
             s.pid = pid; s.name = j["name"] as? String ?? s.name; s.cwd = j["cwd"] as? String ?? s.cwd
             s.vscode = (j["entrypoint"] as? String ?? "").contains("vscode")
-            let at = Date(timeIntervalSince1970: (j["statusUpdatedAt"] as? Double ?? 0) / 1000)
-            switch j["status"] as? String {
-            case "busy" where isNew || (at > s.since && s.st != .run && s.st != .wait): s.st = .run; s.since = at
-            case "idle" where isNew: s.since = at
-            case "idle" where (s.st == .run || s.st == .wait) && at.timeIntervalSince(s.since) > 1:
-                clear(id)
-                if !pending(id) { s.st = .done; s.since = at; stuck(&s) }   // terminó o se interrumpió sin avisar
-            default: break
-            }
+            follow(j, &s, isNew)
             s.locate()
             let old = sessions[id]?.cwd
             if isNew || changed(sessions[id]!, s) { sessions[id] = s }
@@ -373,6 +380,41 @@ struct Project: Identifiable { let id: String, name: String, sessions: [Session]
         for (id, s) in sessions where s.agent == .codex { var n = s; n.locate(); if changed(s, n) { sessions[id] = n } }
         // Codex no avisa siempre al cerrar: se retiran las sesiones paradas hace 12 h.
         for (id, s) in sessions where s.agent == .codex && s.st != .run && s.st != .wait && s.since.timeIntervalSinceNow < -43200 { drop(id) }
+    }
+    /// Entre un `sync` y otro, solo el estado de las sesiones que trabajan o esperan: contestar en VS Code no avisa por ningún hook.
+    func pulse() {
+        guard sessions.values.contains(where: { $0.agent == .claude && ($0.st == .run || $0.st == .wait) }) else { return }
+        let dir = Paths.claude + "/sessions"
+        for f in (try? FileManager.default.contentsOfDirectory(atPath: dir)) ?? [] where f.hasSuffix(".json") {
+            guard let d = FileManager.default.contents(atPath: dir + "/" + f), let j = Wire.parse(d), let id = j["sessionId"] as? String,
+                  var s = sessions[id], s.st == .run || s.st == .wait, let pid = s.pid, j["pid"] as? Int == Int(pid) else { continue }
+            follow(j, &s, false)
+            if changed(sessions[id]!, s) { sessions[id] = s }
+        }
+    }
+    /// Pone la sesión al día con el estado que Claude apunta en su registro.
+    private func follow(_ j: JSON, _ s: inout Session, _ isNew: Bool) {
+        let id = s.id, at = Date(timeIntervalSince1970: (j["statusUpdatedAt"] as? Double ?? 0) / 1000), st = j["status"] as? String
+        // Entre un permiso y el siguiente el estado puede cambiar un instante: se espera a que se asiente.
+        let calm = at.timeIntervalSinceNow < -0.4
+        if st == "waiting" { for r in requests where r.session == id && asked[r.id] == nil { asked[r.id] = at } }
+        else if calm, st != nil {
+            // El diálogo estaba abierto y ya no: se ha contestado en Claude.
+            let l = requests.filter { r in r.session == id && asked[r.id].map { at > $0 } ?? false }
+            if !l.isEmpty {
+                l.forEach { finish($0.id, .none) }
+                if !pending(id) { s.since = at; if st == "idle" { s.st = .done; stuck(&s) } else { s.st = .run } }
+            }
+        }
+        switch st {
+        case "busy" where isNew || (at > s.since && s.st != .run && !pending(id)): s.st = .run; s.since = at
+        case "waiting" where isNew || (calm && at > s.since && s.st != .wait && !pending(id)): s.st = .wait; s.since = at
+        case "idle" where isNew: s.since = at
+        case "idle" where (s.st == .run || s.st == .wait) && at.timeIntervalSince(s.since) > 1:
+            clear(id)
+            if !pending(id) { s.st = .done; s.since = at; stuck(&s) }   // terminó o se interrumpió sin avisar
+        default: break
+        }
     }
     private func replaced(_ p: pid_t, _ id: String, _ seen: Set<String>) -> Bool { sessions.values.contains { $0.pid == p && $0.id != id && seen.contains($0.id) } }
     private func changed(_ a: Session, _ b: Session) -> Bool { a.name != b.name || a.notice != b.notice || a.cwd != b.cwd || a.st != b.st || a.pid != b.pid || a.vscode != b.vscode || a.home != b.home || a.place != b.place }
@@ -456,9 +498,10 @@ enum Codex {
         if !q.isEmpty { u.queryItems = q }
         if testing { log.append(u.string!) } else { NSWorkspace.shared.open(u.url!) }
     }
+    static func real(_ p: String) -> String { URL(fileURLWithPath: p).resolvingSymlinksInPath().path }
     /// ¿Hay una ventana de VS Code con la extensión de Claude lista en esa carpeta? Cada una deja un fichero en ~/.claude/ide.
     static func ready(_ cwd: String) -> Bool {
-        let dir = Paths.claude + "/ide", real = { (p: String) in URL(fileURLWithPath: p).resolvingSymlinksInPath().path }
+        let dir = Paths.claude + "/ide"
         return ((try? FileManager.default.contentsOfDirectory(atPath: dir)) ?? []).contains { f in
             guard f.hasSuffix(".lock"), let d = FileManager.default.contents(atPath: dir + "/" + f), let j = Wire.parse(d), j["ideName"] as? String == "Visual Studio Code",
                   let pid = (j["pid"] as? Int).map(pid_t.init), kill(pid, 0) == 0, let w = (j["workspaceFolders"] as? [String])?.first else { return false }
@@ -468,35 +511,69 @@ enum Codex {
     enum New { case created, unseen, closed }   // creada, enlace enviado sin ver la sesión, ventana no disponible
     /// Sesiones de la extensión abiertas en esa carpeta.
     private static func sessions(_ cwd: String) -> Set<String> {
-        let dir = Paths.claude + "/sessions", real = { (p: String) in URL(fileURLWithPath: p).resolvingSymlinksInPath().path }, c = real(cwd)
+        let dir = Paths.claude + "/sessions", c = real(cwd)
         return Set(((try? FileManager.default.contentsOfDirectory(atPath: dir)) ?? []).compactMap { f in
             guard f.hasSuffix(".json"), let d = FileManager.default.contents(atPath: dir + "/" + f), let j = Wire.parse(d), (j["entrypoint"] as? String ?? "").contains("vscode"),
                   let w = j["cwd"] as? String, real(w) == c, let pid = (j["pid"] as? Int).map(pid_t.init), kill(pid, 0) == 0 else { return nil }
             return j["sessionId"] as? String
         })
     }
-    /// Sesión nueva en la extensión. El enlace va a la ventana activa, así que antes se espera a que la de esa carpeta esté lista.
+    /// Sesión nueva en la extensión. Si la ventana tiene la compañera de Ping, se lo pide a ella: sin diálogos.
+    /// Si no, por un enlace. El enlace va a la ventana activa, así que antes se espera a que la de esa carpeta esté lista.
     /// Solo se da por hecha cuando aparece en el registro de Claude: VS Code puede estar pidiendo permiso para abrir el enlace.
-    static func new(_ cwd: String, prompt: String?, _ done: @escaping @MainActor (New) -> Void) {
-        let go: @MainActor () -> Void = {
+    static func new(_ cwd: String, prompt: String?, _ eds: Editors, _ done: @escaping @MainActor (New) -> Void) {
+        let watch: @MainActor (Set<String>) -> Void = { old in
+            Task { @MainActor in
+                for _ in 0..<(testing ? 10 : 100) { try? await Task.sleep(for: .milliseconds(300)); if !sessions(cwd).subtracting(old).isEmpty { return done(.created) } }
+                done(.unseen)
+            }
+        }
+        let link: @MainActor () -> Void = {
             let old = sessions(cwd)
             folder(cwd) {
                 claude(prompt.map { [.init(name: "prompt", value: $0)] } ?? [])
-                Task { @MainActor in
-                    for _ in 0..<(testing ? 10 : 100) { try? await Task.sleep(for: .milliseconds(300)); if !sessions(cwd).subtracting(old).isEmpty { return done(.created) } }
-                    done(.unseen)
-                }
+                watch(old)
             }
         }
-        if ready(cwd) { return go() }
+        let ask: @MainActor () -> Bool = {
+            guard let w = eds.window(cwd) else { return false }
+            let old = sessions(cwd)
+            folder(cwd) {
+                eds.order(w, ["do": "new", "prompt": prompt ?? ""]) { a in
+                    switch a {
+                    case .ok: done(.created)
+                    case .refused: link()
+                    case .lost: watch(old)   // puede que la haya abierto: con el enlace saldrían dos
+                    }
+                }
+            }
+            return true
+        }
+        if ask() { return }
+        if ready(cwd) { return link() }
         folder(cwd) {
             Task { @MainActor in
-                for _ in 0..<(testing ? 10 : 200) { try? await Task.sleep(for: .milliseconds(300)); if ready(cwd) { return go() } }
+                var late = eds.installed ? 10 : 0   // la compañera puede conectar algo después que Claude
+                for _ in 0..<(testing ? 10 : 200) {
+                    try? await Task.sleep(for: .milliseconds(300))
+                    if ask() { return }
+                    if ready(cwd) { if late == 0 { return link() }; late -= 1 }
+                }
+                if ready(cwd) { return link() }
                 done(.closed)
             }
         }
     }
-    static func vscode(_ s: Session) { folder(s.cwd) { claude([.init(name: "session", value: s.id)]) } }
+    /// Abre una sesión en VS Code y, si se pide, pega el texto que ya está copiado. `pasted` solo se llama si se ha pegado.
+    static func vscode(_ s: Session, _ eds: Editors, paste: String? = nil, pasted: @escaping @MainActor () -> Void = {}) {
+        let link: @MainActor () -> Void = { claude([.init(name: "session", value: s.id)]) }
+        folder(s.cwd) {
+            guard let w = eds.window(s.cwd) else { return link() }
+            eds.order(w, paste.map { ["do": "paste", "session": s.id, "text": $0] } ?? ["do": "show", "session": s.id]) { a in
+                if a == .ok { if paste != nil { pasted() } } else { link() }
+            }
+        }
+    }
     static func copy(_ t: String) {
         if testing { return log.append("copia:" + t) }
         NSPasteboard.general.clearContents(); NSPasteboard.general.setString(t, forType: .string)
@@ -508,9 +585,9 @@ enum Codex {
         let f = u.path.hasPrefix("/") ? URL(fileURLWithPath: u.path) : URL(fileURLWithPath: cwd).appendingPathComponent(u.path)
         if FileManager.default.fileExists(atPath: f.path) { NSWorkspace.shared.open([f], withApplicationAt: app, configuration: NSWorkspace.OpenConfiguration()) }
     }
-    static func to(_ s: Session) {
+    static func to(_ s: Session, _ eds: Editors) {
         if s.agent == .codex { return folder(s.cwd) }
-        if s.vscode { return vscode(s) }
+        if s.vscode { return vscode(s, eds) }
         // Terminal: activar la app que contiene el proceso.
         var p = s.pid ?? 0
         while p > 1 {

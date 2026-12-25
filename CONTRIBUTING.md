@@ -5,11 +5,11 @@ Open an issue before starting a large change. Small fixes can go straight to a p
 ## Build and test
 
 ```sh
-swift build && scripts/test.py
+swift build && scripts/test.py && scripts/test_vscode.py
 swift build -c release && scripts/stress.py   # optional: 300 sessions, 60 terminals
 ```
 
-The tests use a temporary folder and don't touch your agent settings or sessions. They do open Ping on your screen. Run `scripts/test.py` before you open a pull request.
+The tests use a temporary folder and don't touch your agent settings or sessions. They do open Ping on your screen. Run both test scripts before you open a pull request.
 
 To check the design, save a picture of every screen: `.build/debug/Ping --shots /tmp/ping-shots --lang en`
 
@@ -18,6 +18,7 @@ To check the design, save a picture of every screen: `.build/debug/Ping --shots 
 - `Sources/PingCore`: the protocol, and replies in each agent's format.
 - `Sources/ping-hook`: the command the agents' hooks run. It talks to the app through `~/.ping/ping.sock`.
 - `Sources/Ping`: the app. `Store` holds the state, `Views` the interface and `PingPanel` the window.
+- `vscode`: the companion extension that opens sessions and pastes messages in VS Code.
 - `spike/`: early experiments with the agents' hooks, with results.
 
 ## Interface text
