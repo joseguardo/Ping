@@ -40,6 +40,10 @@ private let english: [String: String] = [
     "Terminal en %@": "Terminal in %@",
     "cerrar": "close", "volver": "back", "ir allí": "go there", "ocultar": "hide",
     "Ningún agente abierto": "No agents open",
+    // Terminar una sesión
+    "¿Terminar?": "End it?", "Terminando…": "Ending…",
+    "Terminar «%@». Se retoma con claude --resume": "End “%@”. Resume it with claude --resume",
+    "No se ha podido terminar: hazlo en su ventana": "Couldn't end it: do it in its own window",
     // Aprobar todo
     "¿Seguro? Pulsa otra vez": "Sure? Click again",
     "Sin restricciones": "Unrestricted",

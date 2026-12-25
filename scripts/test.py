@@ -197,6 +197,25 @@ try:
     reg("busy"); x = cmd("sync", "r1"); ok("descubre sesiones ya abiertas", (x["st"], x["name"]) == ("run", "Registrada"), x)
     reg("idle", 5); ok("detecta el fin sin hooks", cmd("sync", "r1")["st"] == "done")
     ok("sin conexión: lo dice", "no está conectada" in cmd("send", "r1", text="hola")["notice"])
+    def fake(i, code, off=0):   # proceso registrado como sesión de Claude; `off` falsea su hora de arranque
+        p = subprocess.Popen([sys.executable, "-c", code], stdout=-1); p.stdout.readline()
+        t = subprocess.run(["ps", "-o", "lstart=", "-p", str(p.pid)], env={"TZ": "UTC", "LC_ALL": "C", "PATH": os.environ["PATH"]}, capture_output=True, text=True).stdout.strip()
+        if off: t = time.strftime("%a %b %d %H:%M:%S %Y", time.gmtime(time.time() - off))
+        json.dump({"pid": p.pid, "sessionId": i, "cwd": "/x/web", "kind": "interactive", "entrypoint": "cli", "status": "idle", "procStart": t, "statusUpdatedAt": time.time() * 1000}, open(H + "/claude/sessions/" + i + ".json", "w")); return p
+    def gone(p, t):
+        try: return p.wait(t)
+        except subprocess.TimeoutExpired: return None
+    LIVE = "import time; print(1, flush=True); time.sleep(60)"; HARD = "import signal; signal.signal(signal.SIGTERM, signal.SIG_IGN); " + LIVE
+    a, b, c, d = fake("k1", LIVE), fake("k2", HARD), fake("k3", LIVE, 3600), fake("k4", LIVE)
+    try:
+        cmd("sync"); cmd("stop", "k1"); x = cmd("stop", "k2"); y = cmd("stop", "k3")
+        ok("terminar: cierra la sesión elegida", gone(a, 3) == -signal.SIGTERM); ok("terminar: la quita de la lista", cmd("sync", "k1")["st"] == "none")
+        ok("terminar: no toca un proceso que no es el de la sesión", c.poll() is None and "No se ha podido" in y["notice"], y)
+        ok("terminar: fuerza al que no responde", b.poll() is None and "Terminando" in x["notice"] and gone(b, 8) == -signal.SIGKILL, x); ok("terminar: las demás siguen", d.poll() is None)
+        w = hook("codex", "UserPromptSubmit", "k5", prompt="x"); end(w); ok("terminar: Codex no se toca", cmd("stop", "k5")["st"] == "run"); end(hook("codex", "SessionEnd", "k5"))
+    finally:
+        for p in (a, b, c, d): p.kill(); p.wait()
+        for i in "1234": os.remove(H + f"/claude/sessions/k{i}.json")
     dead = subprocess.Popen(["true"]); dead.wait(); reg("idle", 5, dead.pid); os.remove(H + "/claude/sessions/1.json"); open(H + "/claude/sessions/2.json", "w").write("{roto"); ok("registro roto: no falla", cmd("sync", "c1")["st"] == "done")
     p = hook("claude", "PermissionRequest", "z", **BASH); big = hook("claude", "PermissionRequest", "big", tool_name="Bash", tool_input={"command": "x" * 3_000_000}); t = time.time()
     while cmd("st")["all"] < 2 and time.time() < t + 8: time.sleep(.05)

@@ -23,6 +23,8 @@ Mensajes a una sesión de Claude: tienen que entrar por donde escribes tú. Lo q
 - En VS Code: lo copia y abre la sesión; tú pegas con ⌘V y pulsas Intro. La extensión no acepta texto en una sesión ya abierta. Sustituye lo que tuvieras copiado.
 - En otra terminal: sigue yendo por el hook, y Ping lo avisa.
 
+La `×` de cada sesión de Claude en la lista la termina (pide un segundo clic): se cierra su proceso y, si en 5 s no ha salido, se fuerza. La conversación queda guardada y se retoma con `claude --resume`. Codex no la tiene: varias sesiones comparten un mismo proceso.
+
 «Aprobar todo» (en la tarjeta de permiso o dentro de la sesión; pide un segundo clic) permite sin preguntar lo que pida esa sesión, de Claude o de Codex. Las preguntas y los planes siguen llegando, y las reglas `deny` siguen mandando. Se apaga con un clic, al cerrar la sesión o al salir de Ping. En una sesión nueva, «Sin restricciones» abre Claude con `--permission-mode bypassPermissions`. Un cuadrado de color marca las sesiones que no preguntan.
 
 Cada sesión muestra su worktree y su rama («principal» si es la copia normal del repositorio), también si cambia a mitad de sesión. Los worktrees se agrupan con su repositorio.

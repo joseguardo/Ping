@@ -72,6 +72,7 @@ import PingCore
         case "allow": if let r { s.resolve(r, r.allow()) }
         case "always": if let r { s.resolve(r, r.allow(always: true)) }
         case "auto": s.auto(id, m["on"] as? Bool ?? true)
+        case "stop": s.stop(id)
         case "quit": s.terms.quit(); return
         case "deny": if let r { s.resolve(r, r.deny()) }
         case "editplan": if let r { s.resolve(r, r.approve(plan: m["text"] as? String ?? "")) }

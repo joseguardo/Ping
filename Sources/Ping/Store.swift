@@ -231,6 +231,18 @@ struct Project: Identifiable { let id: String, name: String, sessions: [Session]
         sessions[id]?.auto = on
         if on { for r in requests where r.session == id && r.automatic { resolve(r, r.allow()) } }
     }
+    /// Termina una sesión de Claude: se lo pide a su proceso y, si en 5 s no ha salido, lo fuerza. La conversación queda guardada.
+    /// Codex no: un mismo proceso lleva varias sesiones.
+    func stop(_ id: String) {
+        guard let s = sessions[id], s.agent == .claude else { return }
+        if demo { return drop(id) }
+        guard let pid = s.pid, let t = Proc.owner(of: id, pid), kill(pid, SIGTERM) == 0 else { sessions[id]?.notice = T("No se ha podido terminar: hazlo en su ventana"); return }
+        sessions[id]?.notice = T("Terminando…")
+        DispatchQueue.main.asyncAfter(deadline: .now() + 5) { [weak self] in
+            if Proc.start(pid) == t { kill(pid, SIGKILL) }
+            self?.sync()
+        }
+    }
     /// «Ir allí»: Ping suelta la petición y el agente pregunta en su sitio.
     func answerThere(_ r: Request) { finish(r.id, .none); open(r.session) }
     func bump(_ id: String) -> Bool {
@@ -368,6 +380,26 @@ struct Project: Identifiable { let id: String, name: String, sessions: [Session]
     private func codexName(_ id: String) -> String? {
         guard let t = try? String(contentsOfFile: Paths.codex + "/session_index.jsonl", encoding: .utf8) else { return nil }
         return t.split(separator: "\n").last { $0.contains(id) }.flatMap { Wire.parse(Data($0.utf8))?["thread_name"] as? String }
+    }
+}
+
+enum Proc {
+    /// Cuándo arrancó un proceso, en segundos. Junto al pid lo identifica: macOS reutiliza los números.
+    static func start(_ pid: pid_t) -> Double? {
+        var i = proc_bsdinfo()
+        guard pid > 1, proc_pidinfo(pid, PROC_PIDTBSDINFO, 0, &i, Int32(MemoryLayout<proc_bsdinfo>.size)) > 0 else { return nil }
+        return Double(i.pbi_start_tvsec) + Double(i.pbi_start_tvusec) / 1e6
+    }
+    /// El arranque del proceso, solo si el registro de Claude confirma que es el de esa sesión. Ante la duda, nil.
+    static func owner(of id: String, _ pid: pid_t) -> Double? {
+        let dir = Paths.claude + "/sessions", f = DateFormatter()
+        f.locale = Locale(identifier: "en_US_POSIX"); f.timeZone = TimeZone(identifier: "UTC"); f.dateFormat = "EEE MMM d HH:mm:ss yyyy"
+        for n in (try? FileManager.default.contentsOfDirectory(atPath: dir)) ?? [] where n.hasSuffix(".json") {
+            guard let d = FileManager.default.contents(atPath: dir + "/" + n), let j = Wire.parse(d), j["sessionId"] as? String == id, j["pid"] as? Int == Int(pid),
+                  let p = j["procStart"] as? String, let at = f.date(from: p.split(separator: " ").joined(separator: " ")), let t = start(pid) else { continue }
+            return abs(at.timeIntervalSince1970 - t) < 2 ? t : nil
+        }
+        return nil
     }
 }
 

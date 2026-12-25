@@ -93,6 +93,24 @@ struct AutoButton: View {
         else { sure = true; DispatchQueue.main.asyncAfter(deadline: .now() + 3) { sure = false } }
     }
 }
+/// Terminar una sesión desde la lista: el primer clic pregunta, el segundo termina.
+struct StopButton: View {
+    @ObservedObject var s: Store; let x: Session
+    @State private var sure = false
+    var body: some View {
+        if x.agent == .claude, x.pid != nil || s.demo {
+            let n = T("Terminar «%@». Se retoma con claude --resume", x.title)
+            Hover(act: tap) {
+                if sure { Text(T("¿Terminar?")).font(ui(12, .medium)).foregroundStyle(Color.black).padding(.horizontal, 8).frame(height: 22).background(Color.acid) }
+                else { Image(systemName: "xmark").font(.system(size: 9, weight: .medium)).foregroundStyle(Color.dim).frame(width: 22, height: 22) }
+            }.help(n).accessibilityLabel(sure ? T("¿Seguro? Pulsa otra vez") : n)
+        }
+    }
+    func tap() {
+        if sure { sure = false; s.stop(x.id) }
+        else { sure = true; DispatchQueue.main.asyncAfter(deadline: .now() + 3) { sure = false } }
+    }
+}
 struct Hover<C: View>: View {
     let act: () -> Void; @ViewBuilder let c: C
     @State private var over = false
@@ -212,8 +230,8 @@ struct Panel: View {
                                 VStack(alignment: .leading, spacing: 2) { head(x) }.frame(maxWidth: .infinity, alignment: .leading)
                                 Segments(x.st, 10).frame(width: 74, height: 10)
                                 Clock(since: x.since).foregroundStyle(x.st == .wait ? Color.accent : .dim).frame(width: 46, alignment: .trailing)
-                            }.padding(.horizontal, 12).frame(height: 48)
-                        }
+                            }.padding(.leading, 12).padding(.trailing, 34).frame(height: 48)
+                        }.overlay(alignment: .trailing) { StopButton(s: s, x: x).padding(.trailing, 6) }
                     }
                 } } }
             }.font(ui(13)).frame(width: 340)
@@ -234,7 +252,7 @@ struct Panel: View {
                                         Spacer(); Segments(x.st, 10).frame(height: 10); Spacer()
                                         Clock(since: x.since).foregroundStyle(x.st == .wait ? Color.accent : .dim)
                                     }.padding(.horizontal, 12).padding(.vertical, 9).frame(width: 175, height: 87, alignment: .leading)
-                                }
+                                }.overlay(alignment: .bottomTrailing) { StopButton(s: s, x: x).padding(.trailing, 6).padding(.bottom, 5) }
                             }
                         }.frame(height: 87)
                     }.frame(width: CGFloat(max(1, p.sessions.count)) * 175)
