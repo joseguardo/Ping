@@ -19,7 +19,7 @@ scripts/build.sh
 scripts/install.py
 ```
 
-The installer copies the app to `~/Applications`, starts it at login, and adds hooks to `~/.claude/settings.json` and `~/.codex/hooks.json`. It backs up each existing file before changing it. Codex also asks you to approve the hooks once, with `/hooks`.
+The installer copies the app to `~/Applications`, starts it at login, and adds hooks to `~/.claude/settings.json` and `~/.codex/hooks.json`. If you have VS Code, it also installs a small companion extension from [`vscode/`](vscode). It backs up each existing file before changing it. Codex also asks you to approve the hooks once, with `/hooks`.
 
 - Try it without installing: `open dist/Ping.app --args --demo`
 - See what the installer would change: `scripts/install.py --dry-run`
@@ -37,7 +37,8 @@ The installer copies the app to `~/Applications`, starts it at login, and adds h
 
 - Ping approves nothing by itself, except in sessions where you turn on "Approve all". Your `deny` rules still apply there.
 - If Ping is closed, your agents ask you in their usual place.
-- The VS Code extension doesn't accept text in a session that is already open. Ping copies your message and opens the session, and you paste it.
+- In VS Code, `+` opens a new Claude tab ready for your prompt. ⌥-click it to write the prompt in Ping or choose the mode.
+- Messages to a session open in VS Code are pasted into it, and you press Return. This replaces what's on your clipboard. If Ping can't paste, it tells you to press ⌘V.
 - Codex support is less tested than Claude Code. See [TODO.md](TODO.md) (in Spanish).
 
 ## Contributing

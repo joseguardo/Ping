@@ -20,3 +20,9 @@ Claude Code 2.1.358 (protocolo de la extensión de VS Code) y 2.1.283 (terminal)
 - SIN PROBAR: ejecución real de los hooks de Codex y su `PermissionRequest`. Requiere que el usuario los apruebe.
 
 Ojo: `thread/start` con `workspace-write` añade el proyecto como de confianza en `~/.codex/config.toml`.
+
+## Extensión compañera de VS Code (`spike/vscode/`, extensión de Claude 2.1.358, VS Code 1.115)
+- `claude-vscode.editor.open()` desde otra extensión abre una pestaña en 50 ms, sin diálogo y con el cursor en el campo de texto.
+- `editor.open(undefined, prompt)` deja el prompt escrito. Enviarlo solo puede hacerlo la extensión de Claude: hay que pulsar Intro.
+- `editor.open(id)` con la sesión ya abierta trae su pestaña, y `editor.action.clipboardPasteAction` pega en ella y no en otra.
+- El registro `~/.claude/sessions` pasa a `waiting` (con `waitingFor`) al abrir un diálogo y a `busy` al contestarlo, en unos 50 ms. También en VS Code.

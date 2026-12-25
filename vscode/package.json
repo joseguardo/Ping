@@ -1,0 +1,13 @@
+{
+  "name": "ping-companion",
+  "displayName": "Ping Companion",
+  "description": "Lets the Ping panel open Claude sessions and paste messages in this window.",
+  "publisher": "local",
+  "version": "0.1.0",
+  "license": "MIT",
+  "engines": { "vscode": "^1.90.0" },
+  "main": "./extension.js",
+  "activationEvents": ["onStartupFinished"],
+  "extensionKind": ["ui"],
+  "capabilities": { "untrustedWorkspaces": { "supported": true } }
+}

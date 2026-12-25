@@ -80,6 +80,8 @@ import PingCore
         case "start":
             s.note = nil; s.start(m["text"] as? String ?? "", in: m["cwd"] as? String ?? "", plan: m["plan"] as? Bool ?? false, free: m["free"] as? Bool ?? false, files: (m["files"] as? [String] ?? []).map { URL(fileURLWithPath: $0) })
             return c.reply(Reply(stdout: Wire.text(["error": s.note ?? "", "project": s.project ?? ""])))
+        case "plus": s.new(m["cwd"] as? String ?? "", form: m["form"] as? Bool ?? false)
+        case "fits": return c.reply(Reply(stdout: Wire.text(["mode": s.editors.mode ?? "", "plan": s.fits(plan: true, free: false), "free": s.fits(plan: false, free: true), "normal": s.fits(plan: false, free: false)] as JSON)))
         case "jumps":
             defer { Jump.log = [] }
             return c.reply(Reply(stdout: Wire.text(["log": Jump.log, "opening": s.opening ?? "", "note": s.note ?? "", "creating": s.creating ?? ""] as JSON)))
