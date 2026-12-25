@@ -1,0 +1,41 @@
+# Ping
+
+Panel flotante para macOS que avisa cuando tus agentes (Claude Code y Codex) terminan o te necesitan, y deja responderles sin cambiar de ventana.
+
+    scripts/build.sh                  # compila dist/Ping.app
+    open dist/Ping.app --args --demo  # demo con datos falsos
+    swift build && scripts/test.py    # pruebas, aisladas de tu configuración
+    swift build -c release && scripts/stress.py    # estrés: 300 sesiones, 60 terminales, avisos cruzados, Ping colgado o reiniciado
+    scripts/install.py --dry-run      # qué cambiaría al instalar
+    scripts/install.py                # instala y conecta los hooks
+    scripts/install.py --uninstall    # quita solo lo que añadió Ping
+
+Clic: abrir. Arrastrar: mover (junto a un borde cambia de orientación). Clic derecho: opciones y salir. «Ocultar» encoge el panel; el botón de encendido, junto a la tuerca, cierra Ping: deja de escuchar a los agentes hasta que abras `~/Applications/Ping.app` o vuelvas a iniciar sesión en el Mac. El sol o la luna, junto a «ir allí», cambia entre claro y oscuro.
+
+La tuerca del panel inicial abre la configuración: idioma de Ping (español o inglés; no cambia el de los agentes) y sonido del aviso: uno de macOS, un archivo tuyo (MP3, WAV, M4A, AIFF…) o ninguno. Del archivo se guarda una copia en `~/.ping/sound` y suenan 5 segundos como mucho. Los textos en inglés están en `Lang.swift`.
+
+Dentro de una sesión: el clip adjunta archivos (también se pueden arrastrar), la cámara captura la pantalla y `>_` abre una terminal en la misma carpeta que la sesión. Las terminales siguen vivas al ocultarlas, no al salir de Ping.
+
+Planes de Claude: aprobar, editar el texto y aprobar tu versión, o pedir cambios con un comentario. `+` en un proyecto abre una sesión nueva de Claude en la extensión de VS Code, con el prompt escrito a falta de pulsar Intro; el `+` general deja elegir carpeta. En modo plan, sin restricciones o sin VS Code, se abre en una terminal de Ping: esas sesiones se cierran al salir de Ping y se retoman con `claude --resume`. Las flechas en diagonal amplían la zona de lectura. Ping da por creada la sesión de VS Code cuando la ve abierta en esa carpeta; si no aparece en 30 s, avisa.
+
+Mensajes a una sesión de Claude: tienen que entrar por donde escribes tú. Lo que llega por un hook, Claude lo recibe como aviso automático y no lo acepta como aprobación.
+- En una terminal de Ping: lo escribe en ella y pulsa Intro. Si Claude está ocupado o esperando un permiso, sale al terminar.
+- En VS Code: lo copia y abre la sesión; tú pegas con ⌘V y pulsas Intro. La extensión no acepta texto en una sesión ya abierta. Sustituye lo que tuvieras copiado.
+- En otra terminal: sigue yendo por el hook, y Ping lo avisa.
+
+«Aprobar todo» (en la tarjeta de permiso o dentro de la sesión; pide un segundo clic) permite sin preguntar lo que pida esa sesión, de Claude o de Codex. Las preguntas y los planes siguen llegando, y las reglas `deny` siguen mandando. Se apaga con un clic, al cerrar la sesión o al salir de Ping. En una sesión nueva, «Sin restricciones» abre Claude con `--permission-mode bypassPermissions`. Un cuadrado de color marca las sesiones que no preguntan.
+
+Cada sesión muestra su worktree y su rama («principal» si es la copia normal del repositorio), también si cambia a mitad de sesión. Los worktrees se agrupan con su repositorio.
+
+## Cómo funciona
+Los hooks llaman a `ping-hook`, que habla con la app por `~/.ping/ping.sock`. Si Ping está cerrado, sale sin decir nada y el agente pregunta donde siempre. Ping nunca aprueba nada solo.
+
+- `Sources/PingCore`: protocolo y respuestas en el formato de cada agente.
+- `Sources/ping-hook`: lo que ejecutan los hooks.
+- `Sources/Ping`: la app. `Store` lleva el estado, `Views` la interfaz, `PingPanel` la ventana.
+- Terminal: [SwiftTerm](https://github.com/migueldeicaza/SwiftTerm) 1.21.0 (MIT).
+- Las capturas se guardan en `~/.ping/files` y se borran a los 7 días. Al agente se le pasa la ruta.
+- Icono: `AppIcon.swift` lo dibuja y lo cambia con el modo claro u oscuro del sistema (no con el del panel). Con Ping cerrado se queda el último.
+- `prototypes/`: referencia visual. `spike/`: prueba de viabilidad y resultados.
+
+Codex exige aprobar los hooks una vez con `/hooks`.

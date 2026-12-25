@@ -1,0 +1,217 @@
+#!/usr/bin/env python3
+"""Prueba Ping de extremo a extremo con eventos falsos, en una carpeta temporal.
+No toca la configuración ni las sesiones reales. Uso: swift build && scripts/test.py"""
+import json, os, re, shutil, signal, socket, subprocess, sys, tempfile, time, unicodedata
+ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__))); B = os.environ.get("BUILD", ROOT + "/.build/debug") + "/"
+H = tempfile.mkdtemp(prefix="ping", dir="/tmp"); os.makedirs(H + "/claude/sessions"); os.makedirs(H + "/codex")
+ENV = {**os.environ, "SHELL": "/bin/zsh", "ZDOTDIR": H, "PING_HOME": H, "PING_CLAUDE_DIR": H + "/claude", "PING_CODEX_DIR": H + "/codex", "PING_TEST": "1"}
+FAKE = H + "/claude-falso"; ENV["PING_CLAUDE_BIN"] = FAKE   # apunta sus argumentos, se registra como sesión y espera
+open(FAKE, "w").write("""#!/usr/bin/env python3
+import json, os, sys, time
+json.dump({"pid": os.getpid(), "sessionId": "n1", "cwd": os.getcwd(), "name": "Nueva", "kind": "interactive", "entrypoint": "cli", "status": "idle", "statusUpdatedAt": time.time() * 1000}, open("%s/claude/sessions/7.json", "w"))
+json.dump({"cwd": os.getcwd(), "args": sys.argv[1:]}, open("args.tmp", "w")); os.rename("args.tmp", "args.json")
+import select, tty
+tty.setcbreak(0); print("\\x1b[?2004h", end="", flush=True); end = time.time() + 40
+try:
+    while time.time() < end:
+        if select.select([0], [], [], .2)[0]: open("%s/tecleado", "ab").write(os.read(0, 65536))
+except KeyboardInterrupt: pass
+print("\\x1b[?2004l", end="", flush=True)
+""" % (H, H)); os.chmod(FAKE, 0o755)
+bad = 0
+def ok(n, c, x=""):
+    global bad; bad += not c; print("ok  " if c else "FALLO", n, "" if c else x)
+def app():
+    p = subprocess.Popen([B + "Ping"], env=ENV, stderr=subprocess.DEVNULL)
+    for _ in range(100):
+        if os.path.exists(H + "/ping.sock"): break
+        time.sleep(.05)
+    time.sleep(.3); return p
+def hook(agent, ev, sid="s1", **k):
+    p = subprocess.Popen([B + "ping-hook", agent], env=ENV, stdin=-1, stdout=-1, stderr=-1, text=True)
+    p.stdin.write(json.dumps({"session_id": sid, "cwd": "/x/api", "hook_event_name": ev, **k})); p.stdin.close(); p.stdin = None; time.sleep(.15); return p
+def end(p, t=3):
+    try: o, e = p.communicate(timeout=t); return p.returncode, o, e
+    except subprocess.TimeoutExpired: return None, "", ""
+def cmd(t, sid="s1", **k):
+    s = socket.socket(socket.AF_UNIX); s.connect(H + "/ping.sock"); s.sendall((json.dumps({"test": t, "session": sid, **k}) + "\n").encode())
+    b = b""
+    while not b.endswith(b"\n"):
+        c = s.recv(65536)
+        if not c: raise RuntimeError("respuesta cortada")
+        b += c
+    return json.loads(json.loads(b)["stdout"])
+def dec(p): return json.loads(end(p)[1])["hookSpecificOutput"]["decision"]
+BASH = dict(tool_name="Bash", tool_input={"command": "npm run x", "n": 1, "b": True})
+RULE = {"type": "addRules", "behavior": "allow", "destination": "localSettings", "rules": [{"toolName": "Bash", "ruleContent": "npm run x"}]}
+ok("app cerrada: sale con 0 y sin salida", end(hook("claude", "PermissionRequest", **BASH)) == (0, "", ""))
+A = app()
+try:
+    src = {f: open(f"{ROOT}/Sources/Ping/{f}").read() for f in os.listdir(ROOT + "/Sources/Ping")}; S = r'"((?:[^"\\]|\\.)*)"'
+    en = dict(re.findall(S + r":\s*" + S, src.pop("Lang.swift").split("let english", 1)[1])); used = {k for t in src.values() for k in re.findall(r"\bT\(" + S, t)}
+    x = (sorted(used - set(en)), sorted(set(en) - used), [k for k in en if k.count("%@") != en[k].count("%@")]); ok(f"traducciones: {len(used)} textos, ninguno falta ni sobra", len(used) > 90 and x == ([], [], []), x)
+    x = cmd("config"); ok("sonido: Tink de serie", (x["sound"], x["tone"], x["file"]) == (True, "Tink", ""), x)
+    x = cmd("config", tone="Glass"); ok("sonido: al elegirlo suena", x["tone"] == "Glass" and x["sound"] and x["playing"], x)
+    x = cmd("config", tone=""); ok("sonido: «Ninguno» lo apaga y recuerda el anterior", not x["sound"] and not x["playing"] and x["tone"] == "Glass", x)
+    for f, a in (("mío %@.wav", []), ("tono.mp3", ["-c:a", "libmp3lame"])):
+        if not shutil.which("ffmpeg"): print("--   sin ffmpeg: no se prueba", f); continue
+        subprocess.run(["ffmpeg", "-v", "error", "-f", "lavfi", "-i", "sine=frequency=440:duration=7", "-af", "volume=0.01", *a, f"{H}/{f}"], check=True)
+        x = cmd("config", file=f"{H}/{f}"); os.remove(f"{H}/{f}"); y = cmd("config", play=True)
+        ok(f"sonido propio: {f} suena aunque se borre el original", x["ok"] and x["sound"] and y["playing"] and y["seconds"] > 6 and [unicodedata.normalize("NFC", n) for n in [y["file"], *os.listdir(H + "/sound")]] == [f, f], (x, y))
+    if shutil.which("ffmpeg"):
+        time.sleep(5.3); ok("sonido propio: se corta a los 5 segundos", not cmd("config")["playing"])
+        x = cmd("config", file=f"{H}/sound/tono.mp3"); ok("sonido propio: volver a elegir la copia no la pierde", x["ok"] and os.listdir(H + "/sound") == ["tono.mp3"], x)
+        open(H + "/falso.mp3", "w").write("esto no es audio"); cmd("config", tone="Pop"); x = cmd("config", file=H + "/falso.mp3"); ok("sonido propio: rechaza lo que no es audio sin cambiar nada", not x["ok"] and (x["tone"], x["file"]) == ("Pop", "tono.mp3"), x)
+        shutil.rmtree(H + "/sound"); x = cmd("config", tone="/"); ok("sonido propio: si falta la copia, suena Tink", x["playing"] and x["seconds"] < 2, x)
+    cmd("config", tone="Tink")
+    ok("socket solo para el usuario", os.stat(H + "/ping.sock").st_mode & 0o777 == 0o600, oct(os.stat(H + "/ping.sock").st_mode))
+    end(hook("claude", "UserPromptSubmit", prompt="Arregla el login")); ok("trabajando", cmd("st")["st"] == "run" and cmd("st")["name"] == "Arregla el login", cmd("st"))
+    p = hook("claude", "PermissionRequest", **BASH, permission_suggestions=[RULE, {"type": "setMode", "mode": "acceptEdits"}])
+    x = cmd("st"); ok("te espera, con tarjeta y comando completo", (x["st"], x["mode"], x["body"]) == ("wait", "card", "npm run x"), x)
+    x = cmd("allow"); ok("permitir", dec(p) == {"behavior": "allow"} and x["st"] == "run" and x["mode"] == "min", x)
+    p = hook("claude", "PermissionRequest", **BASH, permission_suggestions=[RULE, {"type": "setMode", "mode": "acceptEdits"}]); cmd("always")
+    ok("siempre: solo la regla, no el cambio de modo", dec(p) == {"behavior": "allow", "updatedPermissions": [RULE]})
+    p = hook("claude", "PermissionRequest", **BASH); cmd("deny"); ok("denegar", dec(p)["behavior"] == "deny")
+    p = hook("claude", "PermissionRequest", "a1", **BASH); o = hook("claude", "PermissionRequest", "a2", **BASH); x = cmd("auto", "a1")
+    ok("aprobar todo: suelta lo pendiente, solo en esa sesión", dec(p) == {"behavior": "allow"} and x["free"] and x["requests"] == 0 and cmd("st", "a2")["requests"] == 1 and not cmd("st", "a2")["free"], x)
+    p = hook("claude", "PermissionRequest", "a1", **BASH, permission_suggestions=[RULE]); x = cmd("st", "a1"); ok("aprobar todo: contesta solo y no guarda reglas", dec(p) == {"behavior": "allow"} and x["st"] == "run", x)
+    for n, i in [("ExitPlanMode", {"plan": "x"}), ("AskUserQuestion", {"questions": [{"question": "¿?", "options": [{"label": "a"}]}]}), ("AskUserQuestion", {})]:
+        p = hook("claude", "PermissionRequest", "a1", tool_name=n, tool_input=i); ok(f"aprobar todo: {n} sigue esperándote", p.poll() is None and cmd("st", "a1")["requests"] == 1); cmd("deny", "a1"); end(p)
+    cmd("auto", "a1", on=False); p = hook("claude", "PermissionRequest", "a1", **BASH); ok("aprobar todo: se apaga", p.poll() is None and cmd("st", "a1")["requests"] == 1); cmd("auto", "a1"); end(p)
+    end(hook("claude", "SessionEnd", "a1")); p = hook("claude", "PermissionRequest", "a1", **BASH); ok("aprobar todo: no sobrevive a la sesión", cmd("st", "a1")["requests"] == 1); end(hook("claude", "SessionEnd", "a1")); end(p)
+    end(hook("claude", "SessionEnd", "a2")); end(o); end(hook("claude", "UserPromptSubmit", "a3", prompt="x", permission_mode="bypassPermissions")); ok("reconoce el modo sin restricciones de Claude", cmd("st", "a3")["free"])
+    end(hook("claude", "UserPromptSubmit", "a3", prompt="x", permission_mode="default")); ok("y cuándo se quita", not cmd("st", "a3")["free"]); end(hook("claude", "SessionEnd", "a3"))
+    Q = {"questions": [{"question": "¿Color?", "options": [{"label": "Rojo"}, {"label": "Azul"}], "multiSelect": False}]}
+    p = hook("claude", "PermissionRequest", tool_name="AskUserQuestion", tool_input=Q); cmd("answer", answers={"¿Color?": "Azul"})
+    ok("pregunta", dec(p) == {"behavior": "allow", "updatedInput": {**Q, "answers": {"¿Color?": "Azul"}}})
+    p = hook("claude", "PermissionRequest", tool_name="ExitPlanMode", tool_input={"plan": "x"}); cmd("allow"); ok("plan", dec(p) == {"behavior": "allow", "updatedInput": {"plan": "x"}})
+    P = {"plan": "x", "planFilePath": "/p.md"}; p = hook("claude", "PermissionRequest", tool_name="ExitPlanMode", tool_input=P); cmd("editplan", text="mi «versión»\n2"); ok("plan editado", dec(p) == {"behavior": "allow", "updatedInput": {"plan": "mi «versión»\n2", "planFilePath": "/p.md"}})
+    p = hook("claude", "PermissionRequest", tool_name="ExitPlanMode", tool_input=P); cmd("revise", text="usa \"beta\""); d = dec(p); ok("pedir cambios en el plan", d["behavior"] == "deny" and 'usa "beta"' in d["message"] and "ExitPlanMode" in d["message"], d)
+    L = {"plan": "línea\n" * 20000}; p = hook("claude", "PermissionRequest", tool_name="ExitPlanMode", tool_input=L); out = {}
+    import threading; th = threading.Thread(target=lambda: out.update(d=dec(p))); th.start(); cmd("allow"); th.join(5); ok("plan de 120 KB llega entero", out.get("d", {}).get("updatedInput") == L)
+    p = hook("claude", "PermissionRequest", **BASH); q = hook("claude", "PermissionRequest", sid="s2", **BASH); ok("dos sesiones en cola", cmd("st")["all"] == 2)
+    end(hook("claude", "PostToolUse", **BASH)); ok("respondido en VS Code: se cierra solo esa tarjeta", end(p) == (0, "", "") and cmd("st")["requests"] == 0 and cmd("st", "s2")["requests"] == 1)
+    q.kill(); time.sleep(.2); ok("el agente cancela: desaparece", cmd("st")["all"] == 0)
+    w = hook("claude", "Stop", last_assistant_message="Listo"); x = cmd("st"); ok("terminado, con mensaje", (x["st"], x["last"]) == ("done", "Listo"), x)
+    w2 = hook("claude", "Stop", last_assistant_message="Listo"); ok("solo una espera por sesión", end(w) == (0, "", "") and w2.poll() is None)
+    x = cmd("send", text="sigue"); r = end(w2); ok("prompt a sesión inactiva", r[0] == 2 and r[2].endswith("sigue") and x["st"] == "run", (r, x))
+    x = cmd("send", text="luego"); ok("prompt a sesión ocupada: en cola", "En cola" in x["notice"], x)
+    x = cmd("config", lang="en"); y = cmd("send", text="luego"); cmd("config", lang="es"); z = cmd("send", text="luego")
+    ok("idioma: los avisos salen en el elegido", x["lang"] == "en" and y["notice"].startswith("Queued") and "En cola" in z["notice"], (x, y, z)); end(hook("claude", "Stop")); end(hook("claude", "Stop"))
+    r = end(hook("claude", "Stop")); ok("se entrega al terminar", r[0] == 2 and r[2].endswith("luego") and cmd("st")["st"] == "run", r)
+    w = hook("claude", "Stop"); cmd("send", text="mira", files=["/tmp/a b.png", "/x.pdf"]); r = end(w); ok("adjuntos por ruta", r[2].endswith("mira\n\nArchivos adjuntos (ábrelos antes de responder):\n- /tmp/a b.png\n- /x.pdf"), r)
+    w = hook("claude", "Stop"); end(hook("claude", "UserPromptSubmit", prompt="y")); ok("escribir en la sesión libera la espera", end(w) == (0, "", ""))
+    w = hook("claude", "Stop"); end(hook("claude", "SessionEnd")); ok("cerrar sesión la quita", end(w) == (0, "", "") and cmd("st")["st"] == "none")
+    open(H + "/codex/session_index.jsonl", "w").write('{"id":"c1","thread_name":"Mi hilo"}\n')
+    p = hook("codex", "PermissionRequest", "c1", **BASH, permission_suggestions=[RULE]); ok("nombre de Codex", cmd("st", "c1")["name"] == "Mi hilo"); cmd("always", "c1"); ok("Codex: nunca envía campos que rechaza", dec(p) == {"behavior": "allow"})
+    ok("Codex: Stop no espera", end(hook("codex", "Stop", "c1", last_assistant_message="ok")) == (0, "", "") and cmd("st", "c1")["st"] == "done")
+    md = lambda t: cmd("md", text=t)["blocks"]
+    for n, t, w in [("títulos y párrafos", "# A #\nuno\ndos\n\n#no", ['heading(1, "A")', 'para("uno\\ndos")', 'para("#no")']),
+                    ("listas anidadas", "- a\n  sigue\n  1. b\n- [x] c", ['item(depth: 0, marker: "•", text: "a\\nsigue")', 'item(depth: 1, marker: "1.", text: "b")', 'item(depth: 0, marker: "■", text: "c")']),
+                    ("código sin interpretar ni cerrar", "```py\n# no *es* título\n  x | y", ['code("# no *es* título\\n  x | y")']),
+                    ("tabla con | escapado y en código", "| a | b |\n|:--|--:|\n| `x|y` | 1\\|2 |\n| z |", ['table(["a", "b"], [["`x|y`", "1|2"], ["z", ""]])']),
+                    ("no confunde texto con tabla ni regla", "a | b\n- - x", ['para("a | b")', 'item(depth: 0, marker: "•", text: "- x")']),
+                    ("cita y separador", "> **a**\n> - b\n\n---", ['quote', 'rule']), ("vacío", "", [])]:
+        g = [x.replace("PingCore.Block.", "") for x in md(t)]; ok("markdown: " + n, len(g) == len(w) and all(a.startswith(b) for a, b in zip(g, w)), g)
+    t = time.time(); md("- **a** `b` | c\n" * 1500); ok("markdown largo, rápido", time.time() - t < 1, time.time() - t)
+    for i, d, e in [("p1", "/a/web", "Stop"), ("p2", "/b/web", "Stop"), ("p3", "/a/api/.claude/worktrees/w1/src", "Stop"), ("p4", "/a/api", "UserPromptSubmit"), ("p5", "/z/zz", "PermissionRequest")]:
+        p = hook("claude", e, i, **{**BASH, "cwd": d})
+    g = [x for x in cmd("projects")["p"] if any(i.startswith("p") for i in x["ids"])]
+    ok("por proyecto: esperas primero, worktrees juntos, nombres sin repetir", [(x["name"], x["ids"]) for x in g] == [("zz", ["p5"]), ("a/api", ["p3", "p4"]), ("a/web", ["p1"]), ("b/web", ["p2"])], g)
+    for i in ("p1", "p2", "p3", "p4", "p5"): end(hook("claude", "SessionEnd", i))
+    W = os.path.realpath(H) + "/pro yecto"; os.makedirs(W); end(hook("claude", "UserPromptSubmit", "t1", prompt="x", cwd=W))
+    def tt(f, n=6):
+        t = time.time()
+        while time.time() < t + n:
+            x = cmd("termtext", "t1")
+            if f(x): return x
+            time.sleep(.1)
+        return x
+    cmd("term", "t1", text="pwd; echo s=$((40+2)) $TERM; tty\r"); x = tt(lambda x: "/dev/ttys" in x["text"]); ok("terminal real en la carpeta del proyecto", W in x["text"].replace("\n", "") and "s=42 xterm-256color" in x["text"] and "/dev/ttys" in x["text"], x)
+    cmd("term", "t1", text="sleep 30\r"); ok("sabe si hay algo en marcha", tt(lambda x: x["busy"])["busy"]); end(hook("claude", "SessionEnd", "t1")); ok("no mata una terminal ocupada al cerrar la sesión", cmd("termtext", "t1")["count"] == 1)
+    end(hook("claude", "UserPromptSubmit", "t1", prompt="x", cwd=W)); cmd("term", "t1", text="\x03"); x = tt(lambda x: not x["busy"]); end(hook("claude", "SessionEnd", "t1")); time.sleep(1)
+    ok("retira la terminal parada", cmd("termtext", "t1")["count"] == 0 and subprocess.run(["ps", "-p", str(x["pid"])], capture_output=True).returncode != 0, x)
+    T = W + "/.claude/worktrees/rama"; os.makedirs(T); reg2 = lambda d: open(H + "/claude/sessions/9.json", "w").write(json.dumps({"pid": os.getpid(), "sessionId": "t2", "cwd": d, "kind": "interactive", "status": "idle"}))
+    reg2(T); cmd("sync"); end(hook("claude", "UserPromptSubmit", "t2", prompt="x", cwd=T + "/sub")); ok("cabecera: abre en el worktree de la sesión", cmd("projterm", "t2")["cwd"] == T, cmd("projterm", "t2"))
+    pid = cmd("termtext", "t2")["pid"]; d = subprocess.run(["lsof", "-a", "-p", str(pid), "-d", "cwd", "-Fn"], capture_output=True, text=True).stdout
+    ok("mismo espacio de trabajo que la sesión de Claude", d.strip().endswith("n" + T), d)
+    os.remove(H + "/claude/sessions/9.json"); end(hook("claude", "SessionEnd", "t2"))
+    end(hook("claude", "UserPromptSubmit", "t3", prompt="x", cwd="/no/existe")); cmd("term", "t3", text=""); ok("avisa si la carpeta no existe", "no existe" in cmd("termtext", "t3")["text"]); end(hook("claude", "SessionEnd", "t3"))
+    G = os.path.realpath(H) + "/repo"; X = os.path.realpath(H) + "/otra parte/arreglo-login"; os.makedirs(G + "/sub")
+    git = lambda *a, d=G: subprocess.run(["git", "-c", "user.name=t", "-c", "user.email=t@t", *a], cwd=d, check=True, capture_output=True)
+    git("init", "-b", "main"); git("commit", "--allow-empty", "-m", "x"); git("worktree", "add", "-b", "fix/login", X)
+    w = lambda i: [cmd("st", i)[k] for k in ("tree", "branch", "project")]
+    end(hook("claude", "UserPromptSubmit", "g1", prompt="x", cwd=G)); end(hook("claude", "UserPromptSubmit", "g2", prompt="x", cwd=X)); ok("worktree: principal", w("g1") == ["principal", "main", G], w("g1"))
+    ok("worktree fuera del repo: nombre, rama y mismo proyecto", w("g2") == ["arreglo-login", "fix/login", G], w("g2"))
+    end(hook("claude", "PostToolUse", "g1", tool_name="Bash", tool_input={}, cwd=X, agent_id="sub")); ok("un subagente no cambia el worktree de la sesión", w("g1")[0] == "principal")
+    end(hook("claude", "PostToolUse", "g1", tool_name="EnterWorktree", tool_input={}, cwd=X)); ok("cambia de worktree a mitad de sesión", w("g1") == ["arreglo-login", "fix/login", G], w("g1"))
+    git("checkout", "-b", "otra", d=X); end(hook("claude", "Stop", "g1", cwd=X), .3); ok("cambia de rama", w("g1")[1] == "otra", w("g1")); ok("fuera de git: no inventa worktree", cmd("st", "t1")["tree"] == "")
+    for i in ("g1", "g2"): end(hook("claude", "SessionEnd", i))
+    N = W + "/nueva"; os.makedirs(N)
+    def nt(f, n=8, **k):
+        t = time.time()
+        while time.time() < t + n:
+            x = cmd("startterm", cwd=N, **k)
+            if f(x): break
+            time.sleep(.1)
+        return x
+    raro = "di \"hola\" y 'adiós' $(touch pwned) `id`; rm\n--segunda"
+    ok("sesión nueva: abre su terminal", cmd("start", cwd=N, text=raro, plan=True) == {"error": "", "project": N}); nt(lambda x: os.path.exists(N + "/args.json"))
+    a = json.load(open(N + "/args.json")); ok("sesión nueva: carpeta, modo plan y prompt intactos", a == {"cwd": N, "args": ["--permission-mode", "plan", "--", raro]} and not os.path.exists(N + "/pwned"), a)
+    cmd("sync"); ok("aparece en el panel", cmd("st", "n1")["name"] == "Nueva"); ok("ir allí lleva a su terminal", cmd("open", "n1")["project"] == N)
+    KEYS = H + "/tecleado"; keys = lambda: open(KEYS, "rb").read().replace(b"\r", b"\n") if os.path.exists(KEYS) else b""
+    pasted = lambda t: b"\x1b[200~" + t.encode() + b"\x1b[201~\n"
+    def kt(w, n=3):
+        t = time.time()
+        while time.time() < t + n and keys() != w: time.sleep(.05)
+        return keys() == w
+    w = hook("claude", "Stop", "n1", cwd=N); x = cmd("send", "n1", text="sí, ñ\ndos\x1b[201~\x03"); ok("terminal de Ping: escribe el mensaje y pulsa Intro", kt(pasted("sí, ñ\ndos[201~")) and x["st"] == "run", (keys(), x)); ok("terminal de Ping: no usa el hook", w.poll() is None)
+    end(hook("claude", "UserPromptSubmit", "n1", prompt="sí", cwd=N)); ok("terminal de Ping: al llegar libera la espera", end(w) == (0, "", ""))
+    os.remove(KEYS); p = hook("claude", "PermissionRequest", "n1", **{**BASH, "cwd": N}); x = cmd("send", "n1", text="luego"); time.sleep(.6); ok("terminal de Ping: con un permiso en pantalla no teclea nada", keys() == b"" and "En cola" in x["notice"], (keys(), x)); cmd("deny", "n1"); end(p)
+    w = hook("claude", "Stop", "n1", cwd=N); ok("terminal de Ping: lo escribe al terminar", kt(pasted("luego")) and w.poll() is None, keys()); t = time.time()
+    while time.time() < t + 9 and not (x := cmd("st", "n1"))["notice"]: time.sleep(.1)
+    ok("terminal de Ping: avisa si Claude no lo confirma", "no lo ha confirmado" in x["notice"] and x["st"] == "done", x)
+    end(hook("claude", "UserPromptSubmit", "n1", prompt="x", cwd=N)); end(w); w = hook("claude", "Stop", "n1", cwd=N); os.remove(KEYS); cp = json.load(open(H + "/claude/sessions/7.json"))["pid"]
+    os.kill(cp, signal.SIGSTOP); nt(lambda x: "topped" in x["text"] or "uspended" in x["text"], 3); x = cmd("send", "n1", text="echo PELIGRO"); os.kill(cp, signal.SIGCONT); time.sleep(.6)
+    ok("terminal de Ping: con Claude suspendido no escribe en el shell", "Sin enviar" in x["notice"] and "PELIGRO" not in cmd("startterm", cwd=N)["text"] and keys() == b"", (x, keys()))
+    end(hook("claude", "UserPromptSubmit", "n1", prompt="x", cwd=N)); end(w)
+    os.remove(H + "/claude/sessions/7.json"); cmd("startterm", cwd=N, text="\x03"); x = nt(lambda x: not x["busy"]); cmd("startterm", cwd=N, text="echo v=$((40+3))\r"); x = nt(lambda x: "v=43" in x["text"]); ok("al salir de Claude queda la terminal", "v=43" in x["text"], x)
+    cmd("startterm", cwd=N, close=True); os.remove(N + "/args.json"); cmd("start", cwd=N, text="x", free=True); nt(lambda x: os.path.exists(N + "/args.json")); ok("sesión nueva sin restricciones", json.load(open(N + "/args.json"))["args"] == ["--permission-mode", "bypassPermissions", "--", "x"]); cmd("startterm", cwd=N, close=True)
+    if os.path.exists(H + "/claude/sessions/7.json"): os.remove(H + "/claude/sessions/7.json")
+    U = "vscode://anthropic.claude-code/open"; cmd("jumps"); cmd("start", cwd=N, text="a & b"); time.sleep(.6); x = cmd("jumps")
+    ok("sesión nueva en VS Code: espera a la ventana de esa carpeta", x["log"] == [N] and x["opening"] == N and cmd("startterm", cwd=N)["text"] == "", x)
+    os.makedirs(H + "/claude/ide"); lock = lambda d: open(H + "/claude/ide/1.lock", "w").write(json.dumps({"pid": os.getpid(), "workspaceFolders": [d], "ideName": "Visual Studio Code"}))
+    lock(W); time.sleep(.6); ok("no la crea en otra carpeta", cmd("jumps")["log"] == []); lock(N); time.sleep(.6); x = cmd("jumps")
+    ok("envía el enlace al estar lista, con el prompt, y espera a ver la sesión", x["log"] == [N, U + "?prompt=a%20%26%20b"] and x["opening"] == N, x)
+    vs = lambda i, d=N: json.dump({"pid": os.getpid(), "sessionId": i, "cwd": d, "kind": "interactive", "entrypoint": "claude-vscode", "status": "idle", "statusUpdatedAt": time.time() * 1000}, open(H + "/claude/sessions/" + i + ".json", "w"))
+    vs("w0", W); time.sleep(.6); ok("una sesión en otra carpeta no cuenta", cmd("jumps")["opening"] == N); vs("w1"); time.sleep(.6); x = cmd("jumps"); ok("creada: la ve en su carpeta", x["opening"] == x["note"] == x["creating"] == "", x)
+    cmd("start", cwd=N); x = cmd("jumps"); ok("sesión nueva en VS Code sin prompt", x["log"] == [N, U], x)
+    time.sleep(3.6); x = cmd("jumps"); ok("avisa si la sesión no aparece; las que ya había no cuentan", x["log"] == [] and "acéptalo" in x["note"] and x["creating"] == N and x["opening"] == "", x)
+    for i in ("w0", "w1"): os.remove(H + "/claude/sessions/" + i + ".json")
+    os.remove(H + "/claude/ide/1.lock"); cmd("start", cwd=N, text="x"); time.sleep(4); x = cmd("jumps"); ok("avisa si VS Code no responde", x["log"] == [N] and "reintenta" in x["note"] and x["creating"] == N, x)
+    json.dump({"pid": os.getpid(), "sessionId": "v1", "cwd": N, "kind": "interactive", "entrypoint": "claude-vscode", "status": "idle", "statusUpdatedAt": time.time() * 1000}, open(H + "/claude/sessions/8.json", "w"))
+    w = hook("claude", "Stop", "v1", cwd=N); cmd("jumps"); x = cmd("send", "v1", text="a & b"); j = cmd("jumps")["log"]; ok("VS Code: copia el texto y abre esa sesión, sin usar el hook", j == ["copia:a & b", N, U + "?session=v1"] and w.poll() is None and "⌘V" in x["notice"], (j, x))
+    end(hook("claude", "UserPromptSubmit", "v1", prompt="x", cwd=N)); end(w); x = cmd("send", "v1", text="c"); ok("VS Code: también con la sesión ocupada", cmd("jumps")["log"][0] == "copia:c" and x["st"] == "run", x); os.remove(H + "/claude/sessions/8.json"); end(hook("claude", "SessionEnd", "v1"))
+    ok("sesión nueva: avisa si no hay carpeta", "no existe" in cmd("start", cwd="/no/existe", text="x")["error"])
+    reg = lambda st, dt=0, pid=os.getpid(): open(H + "/claude/sessions/1.json", "w").write(json.dumps({"pid": pid, "sessionId": "r1", "cwd": "/x/web", "name": "Registrada", "kind": "interactive", "entrypoint": "cli", "status": st, "statusUpdatedAt": (time.time() + dt) * 1000}))
+    reg("busy"); x = cmd("sync", "r1"); ok("descubre sesiones ya abiertas", (x["st"], x["name"]) == ("run", "Registrada"), x)
+    reg("idle", 5); ok("detecta el fin sin hooks", cmd("sync", "r1")["st"] == "done")
+    ok("sin conexión: lo dice", "no está conectada" in cmd("send", "r1", text="hola")["notice"])
+    dead = subprocess.Popen(["true"]); dead.wait(); reg("idle", 5, dead.pid); os.remove(H + "/claude/sessions/1.json"); open(H + "/claude/sessions/2.json", "w").write("{roto"); ok("registro roto: no falla", cmd("sync", "c1")["st"] == "done")
+    p = hook("claude", "PermissionRequest", "z", **BASH); big = hook("claude", "PermissionRequest", "big", tool_name="Bash", tool_input={"command": "x" * 3_000_000}); t = time.time()
+    while cmd("st")["all"] < 2 and time.time() < t + 8: time.sleep(.05)
+    t1 = time.time() - t; cmd("st"); ok(f"petición de 3 MB (llega en {t1:.1f} s)", len(cmd("st", "big")["body"]) == 3_000_000)
+    end(hook("claude", "PostToolUse", "z", **BASH)); t = time.time(); cmd("st"); ok("mostrarla no bloquea el panel", time.time() - t < 1, time.time() - t)
+    p = hook("claude", "PermissionRequest", "z", **BASH)
+    s = subprocess.run([B + "Ping"], env=ENV, capture_output=True, text=True, timeout=10); ok("segunda copia se cierra", "ya está abierto" in s.stdout)
+    A.send_signal(signal.SIGKILL); ok("Ping muere con peticiones: el agente sigue", end(p) == (0, "", "") and end(big) == (0, "", ""))
+    A.wait(); A = app(); ok("arranca tras un cierre brusco", cmd("st", "nada")["all"] == 0)
+    p = hook("claude", "PermissionRequest", "q", **BASH)
+    try: cmd("quit")
+    except (RuntimeError, OSError): pass
+    try: code = A.wait(5)
+    except subprocess.TimeoutExpired: code = None
+    ok("salir: termina con 0, así macOS no lo reabre", code == 0, code); ok("salir: el permiso pendiente vuelve al agente", end(p) == (0, "", ""))
+    ok("cerrado: ya no escucha ni frena a los agentes", all(end(hook("claude", e, "q", **BASH)) == (0, "", "") for e in ("UserPromptSubmit", "PostToolUse", "PermissionRequest")))
+finally: A.kill()
+print("\n" + ("TODO BIEN" if not bad else f"{bad} fallos")); sys.exit(bool(bad))

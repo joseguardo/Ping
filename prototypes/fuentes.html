@@ -1,0 +1,23 @@
+<!DOCTYPE html><html lang="es"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Ping · tipografías</title>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Geist:wght@400;500;600&family=IBM+Plex+Sans:wght@400;500;600&family=Inter:wght@400;500;600&family=Public+Sans:wght@400;500;600&display=block">
+<style>
+*{box-sizing:border-box;margin:0}body{background:#1b1c1e;color:#a5a7ab;font:13px/1.45 -apple-system,sans-serif;padding:28px;-webkit-font-smoothing:antialiased}
+main{display:grid;grid-template-columns:repeat(auto-fit,340px);gap:28px;justify-content:center}h2{color:#fff;font-size:15px;font-weight:600}h2+p{min-height:40px;margin-bottom:14px}
+.b{background:#070807;border:1px solid #30332d;border-radius:2px;color:#d9ddd4;margin-bottom:18px;font-family:var(--f);font-size:var(--s);line-height:1.45}
+.m{font-family:ui-monospace,"SF Mono",Menlo,monospace}.r{display:flex;align-items:center;justify-content:space-between;gap:12px;padding:0 12px}
+.p{height:26px;background:#10120e;border-top:1px solid #30332d;border-bottom:1px solid #20231e}.x{height:48px}.x b,.w{color:#fff;font-weight:var(--w)}.d{color:#878d80}.x div:first-child{flex:1;line-height:1.35}
+.a{color:#c8ff2e}.n{font-size:11px;font-variant-numeric:tabular-nums;width:36px;text-align:right}.g{display:flex;gap:2px;width:70px}.g i{flex:1;height:10px;background:#282b25}.g.h i{background:#c8ff2e}.g.f i{background:#d9ddd4}.g.t i:nth-child(n+3):nth-child(-n+6){background:#aab39d}
+.k{background:#c8ff2e;color:#000;height:30px;font-weight:600}.c{padding:14px 12px;color:#fff;font-size:12px}.q{display:flex;border-top:1px solid #30332d}.q span{flex:1;text-align:center;padding:9px 0;border-left:1px solid #30332d}.q span:first-child{border:0}
+.t{padding:12px}.t p+p,.t ul{margin-top:8px}.t ul{padding-left:18px}.t li::marker{color:#c8ff2e}.t code{background:#282b25;color:#fff;padding:0 3px;font:.92em ui-monospace,Menlo,monospace}.i{border-top:1px solid #30332d;height:40px;justify-content:flex-start}
+</style><main id="m"></main><script>
+const seg=c=>`<span class="g ${c}">${'<i></i>'.repeat(10)}</span>`,row=(n,a,c,t,k='d')=>`<div class="r x"><div><b>${n}</b><br><span class="d">${a}</span></div>${seg(c)}<span class="m n ${k}">${t}</span></div>`;
+const F=[['1. SF Pro','La del sistema en macOS. La referencia.','-apple-system,BlinkMacSystemFont,sans-serif'],
+['2. Helvetica Neue','La neutra clásica. Más compacta y seria. Viene con macOS.','"Helvetica Neue"'],
+['3. Inter','Muy parecida a SF Pro, con letras más altas. Pensada para pantalla.','Inter'],
+['4. Geist','La de Vercel. Neutra, pero con aire de herramienta para programar.','Geist'],
+['5. IBM Plex Sans','Más técnica: remates rectos y letras fáciles de distinguir.','"IBM Plex Sans"'],
+['6. Public Sans','Sobria y muy abierta, hecha para leer textos largos.','"Public Sans"']].map(x=>[...x,'13px',500]);
+m.innerHTML=F.map(([n,d,f,s,w])=>`<section style='--f:${f};--s:${s};--w:${w}'><h2>${n}</h2><p>${d}</p>
+<div class="b"><div class="r" style="height:32px"><span class="w">Ping</span><span class="d">cerrar</span></div><div class="r p"><span class="a">db</span><span class="m d">&gt;_</span></div>${row('Migración de usuarios','Claude','h','1:38','a')}<div class="r p"><span>web</span><span class="m d">&gt;_</span></div>${row('Iconos nuevos','Claude','f','6:00')}${row('Tests inestables','Codex','t','0:41')}</div>
+<div class="b"><div class="r k"><span>Permiso</span><span>1/2</span></div><div class="c m">npm run db:migrate -- --env staging</div><div class="q"><span class="a">Permitir</span><span>Siempre</span><span>Denegar</span><span>Ir allí</span></div></div>
+<div class="b"><div class="r" style="height:32px;border-bottom:1px solid #30332d"><span class="w">Iconos nuevos</span><span class="d">volver</span></div><div class="t"><p>He cambiado los 14 iconos y el build pasa. El cambio está en <code>icons.ts</code>, y falta revisar el modo claro.</p><ul><li>Tamaños unificados a 16 y 24</li><li>Contraste comprobado en oscuro</li></ul><p>¿Reviso también el modo claro?</p></div><div class="r i"><span class="a m">&gt;</span><span class="d">Escribe un prompt</span></div></div></section>`).join('')</script></html>

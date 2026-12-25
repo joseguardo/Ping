@@ -1,0 +1,62 @@
+#!/usr/bin/env python3
+"""Instala Ping (o lo quita con --uninstall). Se puede repetir sin duplicar nada.
+--dry-run enseña los cambios sin hacerlos. --no-launch no toca el arranque automático."""
+import json, os, plistlib, shutil, subprocess, sys, time
+ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__))); H = os.path.expanduser("~")
+UN, DRY, NOL = (f in sys.argv for f in ("--uninstall", "--dry-run", "--no-launch"))
+BIN = f"{H}/.ping/bin/ping-hook"; APP = f"{H}/Applications/Ping.app"; LABEL = "local.ping.panel"; AGENT = f"{H}/Library/LaunchAgents/{LABEL}.plist"
+def h(agent, **k): return {"hooks": [{"type": "command", "command": f'"{BIN}" {agent}', **k}]}
+quick, wake = dict(timeout=5), dict(asyncRewake=True, timeout=86400)
+CLAUDE = {**{e: h("claude", **quick) for e in ("UserPromptSubmit", "PostToolUse", "PostToolUseFailure", "StopFailure", "SessionEnd")},
+          "PermissionRequest": h("claude", timeout=3600), "Stop": h("claude", **wake), "SessionStart": h("claude", **wake)}
+CODEX = {**{e: h("codex", **quick) for e in ("SessionStart", "UserPromptSubmit", "PostToolUse", "Stop")},
+         **{e: h("codex", timeout=1) for e in ("SessionEnd", "Interrupt")}, "PermissionRequest": h("codex", timeout=3600)}
+def merge(path, hooks):
+    path = os.path.realpath(path); old = open(path).read() if os.path.exists(path) else None
+    if old is None and UN: return
+    d = json.loads(old) if old and old.strip() else {}   # si no es JSON válido, se detiene aquí sin tocar nada
+    cur = d.get("hooks") or {}
+    for ev in list(cur):   # quita solo lo de Ping
+        groups = []
+        for g in cur[ev]:
+            keep = [x for x in g.get("hooks", []) if BIN not in x.get("command", "")]
+            if keep or not g.get("hooks"): groups.append({**g, "hooks": keep} if "hooks" in g else g)
+        if groups: cur[ev] = groups
+        else: del cur[ev]
+    if not UN:
+        for ev, g in hooks.items(): cur.setdefault(ev, []).append(g)
+    if cur: d["hooks"] = cur
+    else: d.pop("hooks", None)
+    new = json.dumps(d, indent=2, ensure_ascii=False) + "\n"
+    if old is not None and json.loads(old or "{}") == d: return print("sin cambios ", path)
+    print("cambia      ", path, "->", ", ".join(hooks) if not UN else "sin Ping")
+    if DRY: return
+    if old is not None: shutil.copy2(path, f"{path}.ping-backup-{time.strftime('%Y%m%d-%H%M%S')}")
+    if UN and not d and path.endswith("hooks.json"): return os.remove(path)
+    os.makedirs(os.path.dirname(path), exist_ok=True); tmp = path + ".ping-tmp"
+    with open(tmp, "w") as f: f.write(new)
+    if old is not None: shutil.copymode(path, tmp)
+    os.replace(tmp, path)
+def launchctl(*a): return subprocess.run(["launchctl", *a], capture_output=True, text=True)
+if not UN and not os.path.exists(f"{ROOT}/dist/Ping.app"): sys.exit("Falta dist/Ping.app: ejecuta antes scripts/build.sh")
+me = f"gui/{os.getuid()}"
+if UN:   # primero los hooks, luego la app
+    merge(f"{H}/.claude/settings.json", CLAUDE); merge(f"{H}/.codex/hooks.json", CODEX)
+if not DRY:
+    if not NOL: launchctl("bootout", f"{me}/{LABEL}"); time.sleep(.5)
+    if os.path.exists(APP): shutil.rmtree(APP)
+    if UN:
+        for p in (AGENT, BIN):
+            if os.path.exists(p): os.remove(p)
+    else:
+        for p in (BIN, APP, AGENT): os.makedirs(os.path.dirname(p), exist_ok=True)
+        os.chmod(f"{H}/.ping", 0o700)
+        shutil.copytree(f"{ROOT}/dist/Ping.app", APP, symlinks=True)
+        # Nunca encima del que ya hay: macOS guarda la firma por inodo y mataría cada ejecución, dejando colgados los hooks.
+        shutil.copy2(f"{APP}/Contents/Helpers/ping-hook", BIN + ".new"); os.replace(BIN + ".new", BIN)
+        with open(AGENT, "wb") as f: plistlib.dump({"Label": LABEL, "ProgramArguments": [f"{APP}/Contents/MacOS/Ping"], "RunAtLoad": True, "KeepAlive": {"SuccessfulExit": False}, "ProcessType": "Interactive"}, f)
+if not UN:
+    merge(f"{H}/.claude/settings.json", CLAUDE); merge(f"{H}/.codex/hooks.json", CODEX)
+    if not DRY and not NOL:
+        r = launchctl("bootstrap", me, AGENT); print("arranque     " + ("correcto" if r.returncode == 0 else r.stderr.strip()))
+print("Simulacro: no se ha cambiado nada." if DRY else "Ping desinstalado." if UN else "Ping instalado.")

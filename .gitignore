@@ -1,0 +1,7 @@
+.build/
+dist/
+spike/ctl/
+spike/work/
+spike/*.jsonl
+spike/*.txt
+__pycache__/

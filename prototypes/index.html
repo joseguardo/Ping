@@ -1,0 +1,402 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Ping · estilos</title>
+<style>
+*{box-sizing:border-box;margin:0}
+:root{--sans:-apple-system,BlinkMacSystemFont,"Helvetica Neue",sans-serif;--mono:ui-monospace,"SF Mono",Menlo,monospace;--din:"DIN Alternate",-apple-system,sans-serif}
+html,body{height:100%}
+body{background:#17181a;color:#ddd;font:13px/1.45 var(--sans);display:flex;flex-direction:column;overflow:hidden;-webkit-font-smoothing:antialiased}
+button,input{font:inherit;color:inherit;background:none;border:0;border-radius:0;padding:0}
+button{cursor:pointer}
+button:focus-visible,input:focus-visible{outline:1px solid currentColor;outline-offset:-3px}
+
+/* ---- escenario ---- */
+#stage{flex:1;position:relative;overflow:auto}
+#cells{position:absolute;inset:0;display:grid;grid-template-columns:repeat(var(--n),minmax(350px,1fr));grid-auto-rows:minmax(430px,1fr)}
+.cell{position:relative;min-width:0}
+.all .cell+.cell{border-left:1px solid #26272a}
+.light.all .cell+.cell{border-color:#cfd1d4}
+.cap{position:absolute;left:24px;right:24px;bottom:22px;color:#a5a7ab}
+.cap b{display:block;color:#fff;font-weight:600;font-size:15px}
+.light .cap{color:#55585d}.light .cap b{color:#111}
+.one .cap{display:none}
+.light #stage{background:#eceded}
+#desk{position:absolute;inset:0;display:none;grid-template-columns:200px 1fr 330px;background:#1e1f22;font:12px/20px var(--mono);color:#9da0a6;overflow:hidden}
+.one #desk{display:grid}
+#desk>*{padding:16px;overflow:hidden;white-space:pre}
+#desk .side{background:#18191b;border-right:1px solid #2b2c30;font-family:var(--sans)}
+#desk .chat{background:#18191b;border-left:1px solid #2b2c30;white-space:normal;font-family:var(--sans)}
+#desk .chat p{margin-bottom:14px}
+#desk i{font-style:normal;color:#c08a6a}#desk u{text-decoration:none;color:#7fa3c7}#desk s{text-decoration:none;color:#8aa878}
+.light #desk{background:#fff;color:#44474c}.light #desk .side,.light #desk .chat{background:#f4f4f5;border-color:#e2e3e5}
+
+/* ---- controles de la página ---- */
+#bar{display:flex;gap:28px;align-items:center;flex-wrap:wrap;padding:10px 20px;background:#0c0c0d;border-top:1px solid #2a2b2e}
+#bar div{display:flex;gap:2px}
+#bar button{padding:7px 11px;color:#9a9ca1;border-radius:3px;white-space:nowrap}
+#bar button:hover{color:#fff}
+#bar button[aria-pressed=true]{background:#2b2c30;color:#fff}
+
+/* ---- widget común ---- */
+.w{position:absolute;overflow:hidden;border-radius:3px;cursor:grab;user-select:none;-webkit-user-select:none;transition:width .2s cubic-bezier(.2,.8,.2,1),height .2s cubic-bezier(.2,.8,.2,1);box-shadow:0 0 0 .5px #000,0 10px 28px rgba(0,0,0,.38)}
+.w:active{cursor:grabbing}
+.w canvas{display:block}
+.in{position:absolute;top:0;right:0}
+.big{width:var(--big)}
+.min{display:flex;align-items:center;height:28px;white-space:nowrap;cursor:pointer}
+.cmd{user-select:text;-webkit-user-select:text;overflow-wrap:anywhere;font-family:var(--mono)}
+.cut{overflow:hidden;text-overflow:ellipsis;white-space:nowrap;min-width:0}
+.row{display:flex;align-items:center;width:100%;text-align:left}
+.g{flex:1;min-width:0}
+.num{font-variant-numeric:tabular-nums}
+input::placeholder{color:#7c7c7c}
+
+/* ==== A · Monolito ==== */
+.A{--big:320px;background:#000;color:#fff;font-weight:300;font-size:13px}
+.A::after{content:"";position:absolute;inset:0;border:1px solid #2c2c2c;border-radius:3px;pointer-events:none}
+.A svg.trace{position:absolute;inset:0;width:100%;height:100%;pointer-events:none;z-index:2}
+.A .trace rect{fill:none;stroke:#fff;stroke-width:1;stroke-dasharray:22 78;animation:run 2.6s linear infinite}
+.A .trace.done rect{stroke-dasharray:none;animation:full 1.2s ease-out}
+.A .trace.wait rect{stroke:#ffae2b;stroke-dasharray:none;animation:blink 1.4s ease-in-out infinite}
+@keyframes run{to{stroke-dashoffset:-100}}
+@keyframes full{0%{stroke-dasharray:0 100}60%{stroke-dasharray:100 0}}
+@keyframes blink{50%{opacity:.35}}
+.A .min{width:88px;justify-content:center;gap:16px;font-size:15px}
+.A .amb{color:#ffae2b}.A .dim{color:#8b8b8b}
+.A .pad{padding:18px 18px 16px}
+.A h3{font-weight:300;font-size:19px;line-height:1.25;letter-spacing:-.01em}
+.A .cmd{font-size:12px;line-height:1.6;color:#d0d0d0;margin-top:14px}
+.A .acts{display:flex;border-top:1px solid #2c2c2c}
+.A .acts button{flex:1;height:40px;color:#a8a8a8}
+.A .acts button:hover{color:#fff;background:#141414}
+.A .acts .go{color:#000;background:#fff;font-weight:500}
+.A .acts .go:hover{color:#000;background:#dcdcdc}
+.A .item{padding:0 18px;height:42px;gap:12px}
+.A .item:hover{background:#111}
+.A .top{padding:14px 18px 8px;color:#8b8b8b;display:flex}
+.A .opts button{display:block;width:100%;text-align:left;padding:10px 18px;border-top:1px solid #1e1e1e}
+.A .opts button:hover{background:#fff;color:#000}
+.A .say{border-top:1px solid #2c2c2c;height:44px;padding:0 18px;width:100%}
+
+/* ==== B · Matriz ==== */
+.B{--big:324px;background:#050505;color:#f2f2f2;border:1px solid #303030;border-radius:4px;font:12px/1.5 var(--mono)}
+.B .min{width:98px}
+.B .hd{padding:14px 14px 12px;display:flex;align-items:center;justify-content:space-between}
+.B .red{color:#ff3b30}.B .dim{color:#8d8d8d}
+.B .pad{padding:0 14px 14px}
+.B .cmd{margin-top:10px;padding:11px 12px;background-color:#101010;background-image:radial-gradient(#242424 .8px,transparent 1px);background-size:6px 6px;border-radius:2px}
+.B .acts{display:grid;grid-template-columns:2fr 1fr 1fr;gap:4px;padding:0 14px 6px}
+.B .acts button{height:34px;background:#1b1b1b;border-radius:2px}
+.B .acts button:hover{background:#333}
+.B .acts .go{background:#f2f2f2;color:#000}.B .acts .go:hover{background:#fff}
+.B .link{display:block;width:100%;height:32px;color:#8d8d8d;margin-bottom:4px}.B .link:hover{color:#fff}
+.B .item{padding:0 14px;height:44px;gap:14px}
+.B .item:hover{background:#161616}
+.B .opts{display:grid;gap:4px;padding:0 14px 14px}
+.B .opts button{text-align:left;padding:9px 12px;background:#1b1b1b;border-radius:2px}
+.B .opts button:hover{background:#f2f2f2;color:#000}
+.B .say{margin:0 14px 8px;height:36px;padding:0 12px;width:calc(100% - 28px);background:#161616;border-radius:2px}
+
+/* ==== C · Instrumento ==== */
+.C{--big:340px;--ac:#c8ff2e;background:#070807;color:#d9ddd4;border-radius:2px;font:11px/1.5 var(--mono)}
+.C::after{content:"";position:absolute;inset:0;pointer-events:none;border-radius:2px;border:1px solid #30332d}
+.C .k{position:absolute;width:7px;height:7px;border:1px solid #d9ddd4;z-index:2;pointer-events:none}
+.C .k:nth-of-type(1){left:0;top:0;border-right:0;border-bottom:0}.C .k:nth-of-type(2){right:0;top:0;border-left:0;border-bottom:0}
+.C .k:nth-of-type(3){left:0;bottom:0;border-right:0;border-top:0}.C .k:nth-of-type(4){right:0;bottom:0;border-left:0;border-top:0}
+.C .min{width:112px;font-size:12px}
+.C .min>span{flex:1;height:28px;display:flex;align-items:center;justify-content:center;gap:6px}
+.C .min>span+span{border-left:1px solid #30332d}
+.C .hot{background:var(--ac);color:#000}
+.C .dim{color:#878d80}.C .ac{color:var(--ac)}
+.C .hd{display:flex;align-items:center;height:30px;padding:0 12px;border-bottom:1px solid #30332d}
+.C .hd.hot{font-weight:600}
+.C dl{display:grid;grid-template-columns:1fr 1fr 1fr;border-bottom:1px solid #30332d}
+.C dl div{padding:8px 12px;min-width:0}.C dl div+div{border-left:1px solid #30332d}
+.C dt{color:#878d80;font-size:10px}.C dd{margin:0;color:#fff}
+.C .cmd{padding:14px 12px;font-size:12px;line-height:1.6;color:#fff;background-image:linear-gradient(#131512 1px,transparent 1px),linear-gradient(90deg,#131512 1px,transparent 1px);background-size:12px 12px}
+.C .acts{display:flex;border-top:1px solid #30332d}
+.C .acts button{flex:1;height:36px;border-left:1px solid #30332d}
+.C .acts button:first-child{border:0}
+.C .acts button:hover,.C .opts button:hover{background:#d9ddd4;color:#000}
+.C .acts .go{color:var(--ac);flex:1.3}.C .acts .go:hover{background:var(--ac)}
+.C .item{display:grid;grid-template-columns:1fr 74px 52px;gap:12px;padding:0 12px;height:44px;border-bottom:1px solid #1d1f1b}
+.C .item:hover{background:#12140f}
+.C .item:last-of-type{border-bottom:0}
+.C .item .num{text-align:right}
+.C .seg{display:flex;gap:2px}.C .seg i{flex:1;height:10px;background:#282b25}
+.C .opts button{display:flex;gap:12px;width:100%;text-align:left;padding:9px 12px;border-top:1px solid #30332d}
+.C .say{display:flex;border-top:1px solid #30332d;height:38px;align-items:center;padding-left:12px;gap:8px}
+.C .say:focus-within{background:#12140f}
+.C .say input{outline:none;caret-color:var(--ac);flex:1;height:100%;color:#fff;min-width:0}
+
+/* C en vertical (minimizado) */
+.C .min.v{flex-direction:column;width:40px;height:auto}
+.C .min.v>span{flex:none;width:100%;height:auto;padding:8px 0;min-height:47px;flex-direction:column;gap:7px;line-height:1}
+.C .min.v>span+span{border-left:0;border-top:1px solid #30332d}
+.C .seg.v{flex-direction:column-reverse;width:16px}.C .seg.v i{flex:none;height:4px}
+/* C en horizontal (abierto) */
+.C .strip{display:flex;height:92px;width:max-content;max-width:min(920px,calc(100vw - 32px))}
+.C .strip>*{flex:none;border-left:1px solid #30332d}.C .strip>:first-child{border-left:0}
+.C .tag{width:92px;padding:10px 12px;display:flex;flex-direction:column;justify-content:space-between;align-items:flex-start;text-align:left}
+.C .tag.hot{font-weight:600}
+.C .scroll{display:flex;flex:0 1 auto!important;min-width:0;overflow-x:auto;scrollbar-width:none}
+.C .col{width:165px;flex:none;padding:10px 12px;text-align:left;display:flex;flex-direction:column;justify-content:space-between;border-left:1px solid #1d1f1b}
+.C .col:first-child{border-left:0}.C .col:hover{background:#12140f}
+.C .col .cut{display:block;width:100%}
+.C .strip .cmd{width:330px;padding:10px 14px;overflow:auto;display:flex;flex-direction:column;justify-content:space-between;gap:6px}
+.C .strip .acts,.C .strip .opts{border-top:0;display:grid;grid-template-columns:1fr 1fr;width:212px}
+.C .strip .acts button{height:46px;border:0;border-left:1px solid #30332d;border-top:1px solid #30332d}
+.C .strip .acts button:nth-child(-n+2){border-top:0}.C .strip .acts button:nth-child(odd){border-left:0}
+.C .strip .opts{display:flex;width:auto}
+.C .strip .opts button{width:118px;flex-direction:column;justify-content:space-between;gap:4px;padding:10px 12px;border-top:0;border-left:1px solid #30332d}
+.C .strip .opts button:first-child{border-left:0}
+.C .strip .say{width:250px;height:auto;border-top:0}
+.C .rot{width:26px;height:22px;display:grid;place-items:center;margin:0 -6px}
+.C .rot::before{content:"";width:12px;height:6px;border:1px solid #878d80}.C .rot.tov::before{width:6px;height:12px}
+.C .rot:hover::before{border-color:#fff;background:#fff}
+.C .tools{display:flex;align-items:center;gap:12px}
+
+/* ==== D · Señal ==== */
+.D{--big:330px;--cy:#7fe3ff;--or:#ff7a45;background:#000;color:#e4eef2;border:1px solid #22303a;border-radius:3px;font:14px/1.4 var(--din)}
+.D .min{width:102px;padding-right:9px;gap:8px}
+.D .min .num{font-size:15px}
+.D .cy{color:var(--cy)}.D .or{color:var(--or)}.D .dim{color:#7e929c}
+.D .pad{padding:4px 16px 14px}
+.D h3{font-weight:400;font-size:20px;line-height:1.2}
+.D .cmd{font-size:12px;line-height:1.6;margin-top:10px;color:#b8cad2}
+.D .acts{display:flex;gap:18px;padding:0 16px 14px;align-items:center}
+.D .acts button{height:32px;color:#9fb2bb}.D .acts button:hover{color:#fff}
+.D .acts .go{background:var(--or);color:#000;padding:0 18px;border-radius:2px}.D .acts .go:hover{background:#ff9a70;color:#000}
+.D .item{height:46px;padding-right:14px;gap:12px}
+.D .item+.item{border-top:1px solid #111a20}
+.D .item:hover{background:#0b1217}
+.D .hd{display:flex;padding:10px 14px 8px;border-bottom:1px solid #111a20}
+.D .opts{padding:0 16px 14px;display:grid;gap:6px}
+.D .opts button{text-align:left;padding:8px 12px;border:1px solid #22303a;border-radius:2px}
+.D .opts button:hover{border-color:var(--or);color:var(--or)}
+.D .say{width:100%;height:44px;padding:0 16px;border-top:1px solid #22303a;color:var(--cy)}
+
+@media (prefers-reduced-motion:reduce){.w{transition:none}.w *{animation:none!important}}
+</style>
+</head>
+<body>
+<div id="stage"><div id="desk"><div class="side">api
+  src
+    auth
+      session.ts
+      tokens.ts
+    db
+      migrations
+  test
+web
+docs</div><div><i>import</i> { verify } <i>from</i> <s>"./tokens"</s>
+
+<i>export async function</i> <u>refresh</u>(id: string) {
+  <i>const</i> row = <i>await</i> db.sessions.<u>find</u>(id)
+  <i>if</i> (!row) <i>return</i> <i>null</i>
+
+  <i>const</i> claims = <i>await</i> <u>verify</u>(row.token)
+  <i>if</i> (claims.exp * 1000 &lt; Date.<u>now</u>()) {
+    <i>await</i> db.sessions.<u>revoke</u>(id)
+    <i>return</i> <i>null</i>
+  }
+
+  <i>return</i> { ...row, claims }
+}
+
+<i>export async function</i> <u>revokeAll</u>(user: string) {
+  <i>return</i> db.sessions.<u>deleteMany</u>({ user })
+}</div><div class="chat"><p>Cambia la rotación de tokens para que no cierre sesiones activas.</p><p>He localizado el problema en session.ts. Estoy moviendo la revocación después de emitir el token nuevo.</p></div></div><div id="cells"></div></div>
+<nav id="bar" aria-label="Controles del prototipo"><div id="bS"></div><div id="bE"></div><div id="bO"></div><div id="bB"></div></nav>
+
+<script>
+const $=(s,r=document)=>r.querySelector(s), esc=s=>s.replace(/[&<>"]/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c]));
+const STY={A:['Monolito','Negro puro y silencio. Una línea recorre el borde.'],B:['Matriz','Todo lo importante se dibuja con puntos.'],C:['Instrumento','Panel de cabina: retícula, tiempos y segmentos.'],D:['Señal','Cada agente es una traza viva.']};
+const SCN={idle:'Reposo',run:'Trabajando',wait:'Te necesita',ask:'Pregunta',done:'Terminado',panel:'Panel',prompt:'Prompt'};
+const still=matchMedia('(prefers-reduced-motion:reduce)').matches;
+const S={style:'C',scene:'wait',bg:'dark',ori:'h',mode:'min',sel:null,ss:[],rq:[]};
+const PERM={sid:2,kind:'perm',tool:'Bash',body:'npm run db:migrate -- --env staging'};
+const ASK={sid:3,kind:'ask',body:'¿Qué hago con el test que falla a veces?',opts:['Arreglar la causa','Reintentar 3 veces','Omitirlo por ahora']};
+let timer;
+function scene(n){
+  clearTimeout(timer);S.scene=n;S.sel=null;S.rq=[];
+  const now=Date.now(),mk=(id,ag,name,repo,st,sec,last)=>({id,ag,name,repo,st,t:now-sec*1000,last});
+  S.ss=[mk(1,'Claude','Rotación de tokens','api','run',252,'Estoy moviendo la revocación después de emitir el token nuevo.'),
+        mk(2,'Claude','Migración de usuarios','db','run',98,'La migración está lista para probarse en staging.'),
+        mk(3,'Codex','Tests inestables','web','run',41,'He encontrado el test que falla a veces.'),
+        mk(4,'Claude','Iconos nuevos','web','done',360,'He cambiado los 14 iconos y el build pasa. Falta revisar el modo claro.'),
+        mk(5,'Codex','Documentar la API','docs','idle',2820,'Documentados los 9 endpoints públicos.')];
+  const st=(i,v)=>S.ss[i-1].st=v;
+  if(n=='idle')S.ss.forEach(s=>s.st='idle');
+  if(n=='run')st(4,'idle');
+  if(n=='wait'){st(2,'wait');st(3,'wait');S.rq=[PERM,ASK]}
+  if(n=='ask'){st(3,'wait');S.rq=[ASK]}
+  if(n=='panel'){st(2,'wait');S.rq=[PERM]}
+  if(n=='prompt')S.sel=4;
+  S.mode={wait:'card',ask:'card',panel:'panel',prompt:'panel'}[n]||'min';
+  draw();
+}
+const cnt=v=>S.ss.filter(s=>s.st==v).length, get=id=>S.ss.find(s=>s.id==id);
+const over=()=>cnt('wait')?'wait':cnt('done')&&S.scene!='run'?'done':cnt('run')?'run':'idle';
+const ord={wait:0,done:1,run:2,idle:3}, list=()=>[...S.ss].sort((a,b)=>ord[a.st]-ord[b.st]);
+const word={wait:'te espera',done:'terminado',run:'trabajando',idle:'en reposo'};
+const T=s=>`<span class="num" data-t="${s.t}"></span>`;
+const opts=(r,f)=>`<div class="opts">${r.opts.map((o,i)=>`<button data-a="ok">${f?f(i):''}${o}</button>`).join('')}</div>`;
+const say=`<input class="say" data-in placeholder="Escribe un prompt" aria-label="Prompt">`;
+const sq=(x,k)=>`<canvas data-fx="${x}" data-k="${k}"></canvas>`;
+const px=(t,c='#f2f2f2',p=2)=>`<canvas data-px="${t}" data-c="${c}" data-p="${p}" role="img" aria-label="${t}"></canvas>`;
+
+const R={
+A:{
+ min(){const o=over(),w=cnt('wait'),r=cnt('run');return `${o=='idle'?'':this.tr(o)}<button class="min" data-a="open">${o=='idle'?'<span class="dim">ping</span>':`<span>${r}</span>${w?`<span class="amb">${w}</span>`:''}`}</button>`},
+ tr:o=>`<svg class="trace ${o}"><rect x=".5" y=".5" rx="2.5" pathLength="100" style="width:calc(100% - 1px);height:calc(100% - 1px)"/></svg>`,
+ card(r,s,q){return `<div class="big">${this.tr('wait')}<div class="pad"><h3>${r.kind=='ask'?r.body:s.name}</h3><div class="dim">${r.kind=='ask'?s.name:s.ag+' quiere ejecutar'}${q>1?` · 1 de ${q}`:''}</div>${r.kind=='ask'?'':`<div class="cmd">${r.body}</div>`}</div>${r.kind=='ask'?opts(r):`<div class="acts"><button class="go" data-a="ok">Permitir</button><button data-a="ok">Siempre</button><button data-a="ok">Denegar</button><button data-a="min">Ir allí</button></div>`}</div>`},
+ panel(){return `<div class="big" style="padding-bottom:8px"><button class="top row" data-a="min"><span class="g">ping</span><span>cerrar</span></button>${list().map(s=>`<button class="item row" data-a="sel" data-id="${s.id}"><span class="g cut ${s.st=='idle'?'dim':''}">${s.name}</span><span class="${s.st=='wait'?'amb':s.st=='done'?'':'dim'}">${s.st=='run'?T(s):word[s.st]}</span></button>`).join('')}</div>`},
+ det(s){return `<div class="big"><div class="pad"><button class="dim" data-a="back">volver</button><h3 style="margin-top:12px">${s.name}</h3><div style="margin-top:8px;color:#c4c4c4">${s.last}</div></div>${say}</div>`}
+},
+B:{
+ min:()=>`<button class="min" data-a="open" aria-label="${cnt('run')} trabajando, ${cnt('wait')} te esperan">${sq('mx','')}</button>`,
+ card:(r,s,q)=>`<div class="big"><div class="hd">${px(r.kind=='ask'?'PREGUNTA':'PERMISO','#ff3b30',3)}${q>1?px('1/'+q,'#8d8d8d'):''}</div><div class="pad">${r.kind=='ask'?r.body:s.name}<div class="dim">${s.ag} · ${r.kind=='ask'?s.name:s.repo}</div>${r.kind=='ask'?'':`<div class="cmd">${r.body}</div>`}</div>${r.kind=='ask'?opts(r):`<div class="acts"><button class="go" data-a="ok">Permitir</button><button data-a="ok">Siempre</button><button data-a="ok">Denegar</button></div><button class="link" data-a="min">Responder allí</button>`}</div>`,
+ panel:()=>`<div class="big" style="padding-bottom:6px"><button class="hd row" data-a="min" aria-label="Cerrar">${px('PING','#f2f2f2',3)}${px('X','#8d8d8d')}</button>${list().map(s=>`<button class="item row" data-a="sel" data-id="${s.id}">${sq('gl',s.st)}<span class="g cut ${s.st=='idle'?'dim':''}">${s.name}</span><span class="${s.st=='wait'?'red':'dim'}">${s.st=='run'?T(s):s.repo}</span></button>`).join('')}</div>`,
+ det:s=>`<div class="big"><button class="hd row" data-a="back" aria-label="Volver">${px({run:'EN MARCHA',done:'LISTO',idle:'REPOSO',wait:'ESPERA'}[s.st],'#f2f2f2',3)}${px('X','#8d8d8d')}</button><div class="pad">${s.name}<div class="dim" style="margin-top:6px">${s.last}</div></div>${say}<button class="link" data-a="min">Abrir sesión</button></div>`
+},
+C:{
+ k:'<b class="k"></b><b class="k"></b><b class="k"></b><b class="k"></b>',
+ seg:s=>`<span class="seg" data-seg="${s.st}">${'<i></i>'.repeat(10)}</span>`,
+ min(){const v=S.ori=='v'?' v':'',o=over(),w=cnt('wait');const p=n=>String(n).padStart(2,'0');return `<button class="min${v}" data-a="open"><span><span class="seg${v}" data-seg="${o=='wait'?'run':o}"${v?'':' style="width:22px"'}>${'<i></i>'.repeat(4)}</span>${p(cnt('run'))}</span><span class="${w?'hot':'dim'}">${w?(v?'<span>▲</span>':'▲ ')+p(w):o=='done'?'<b class="ac">FIN</b>':v?'<span>△</span>00':'△ 00'}</span></button>${this.k}`},
+ rot:()=>`<button class="rot ${S.ori=='h'?'tov':''}" data-a="rot" aria-label="Poner en ${S.ori=='h'?'vertical':'horizontal'}" title="Poner en ${S.ori=='h'?'vertical':'horizontal'}"></button>`,
+ card(r,s,q){if(S.ori=='h')return `<div class="strip"><div class="tag hot"><span>${r.kind=='ask'?'PREGUNTA':'PERMISO'}</span><span>1/${q}<br>${T(s)}</span></div><div class="cmd"><span>${r.body}</span><span class="dim" style="font-size:11px">${s.ag} / ${s.repo} / ${s.name}</span></div>${r.kind=='ask'?opts(r,i=>`<span class="ac">${i+1}</span>`):`<div class="acts"><button class="go" data-a="ok">Permitir</button><button data-a="ok">Siempre</button><button data-a="ok">Denegar</button><button data-a="min">Ir allí</button></div>`}</div>${this.k}`;
+ return `<div class="big"><div class="hd hot"><span class="g">${r.kind=='ask'?'PREGUNTA':'PERMISO'}</span><span>1/${q}</span></div><dl><div><dt>agente</dt><dd>${s.ag}</dd></div><div><dt>repo</dt><dd>${s.repo}</dd></div><div><dt>espera</dt><dd>${T(s)}</dd></div></dl><div class="cmd">${r.body}</div>${r.kind=='ask'?opts(r,i=>`<span class="ac">${i+1}</span>`):`<div class="acts"><button class="go" data-a="ok">Permitir</button><button data-a="ok">Siempre</button><button data-a="ok">Denegar</button><button data-a="min">Ir allí</button></div>`}</div>${this.k}`},
+ panel(){if(S.ori=='h')return `<div class="strip"><div class="tag"><button data-a="min">PING</button><span class="tools">${this.rot()}<button class="dim" data-a="min">cerrar</button></span></div><div class="scroll">${list().map(s=>`<button class="col" data-a="sel" data-id="${s.id}"><span class="cut"><span style="color:#fff">${s.name}</span><br><span class="dim">${s.ag} / ${s.repo}</span></span>${this.seg(s)}<span class="${s.st=='wait'?'ac':'dim'}">${T(s)}</span></button>`).join('')}</div></div>${this.k}`;
+ return `<div class="big"><div class="hd"><button class="g" style="text-align:left" data-a="min">PING</button><span class="tools">${this.rot()}<button class="dim" data-a="min">cerrar</button></span></div>${list().map(s=>`<button class="item row" data-a="sel" data-id="${s.id}"><span class="cut"><span style="color:#fff">${s.name}</span><br><span class="dim">${s.ag} / ${s.repo}</span></span>${this.seg(s)}<span class="${s.st=='wait'?'ac':'dim'}">${T(s)}</span></button>`).join('')}</div>${this.k}`},
+ det(s){if(S.ori=='h')return `<div class="strip"><div class="tag"><button data-a="back">&lt; volver</button>${T(s)}</div><div class="cmd" style="font-size:11px"><span style="color:#878d80">${s.name}</span><span>${s.last}</span></div><label class="say"><span class="ac">&gt;</span><input data-in placeholder="Escribe un prompt" aria-label="Prompt"></label></div>${this.k}`;
+ return `<div class="big"><button class="hd row" data-a="back"><span class="g cut">${s.name}</span><span class="dim">volver</span></button><dl><div><dt>agente</dt><dd>${s.ag}</dd></div><div><dt>repo</dt><dd>${s.repo}</dd></div><div><dt>estado</dt><dd>${word[s.st]}</dd></div></dl><div class="cmd" style="font-size:11px">${s.last}</div><label class="say"><span class="ac">&gt;</span><input data-in placeholder="Escribe un prompt" aria-label="Prompt"></label></div>${this.k}`}
+},
+D:{
+ min(){const o=over(),w=cnt('wait');return `<button class="min" data-a="open">${sq('tr58x26',o)}<span class="num ${cnt('run')?'cy':'dim'}">${cnt('run')}</span>${w?`<span class="num or">${w}</span>`:''}</button>`},
+ card:(r,s,q)=>`<div class="big">${sq('tr328x46','wait')}<div class="pad"><h3>${r.kind=='ask'?r.body:s.name}</h3><div class="dim">${s.ag}, ${r.kind=='ask'?s.name:s.repo}${q>1?`<span class="or"> +${q-1}</span>`:''}</div>${r.kind=='ask'?'':`<div class="cmd">${r.body}</div>`}</div>${r.kind=='ask'?opts(r):`<div class="acts"><button class="go" data-a="ok">Permitir</button><button data-a="ok">Siempre</button><button data-a="ok">Denegar</button><button data-a="min">Ir allí</button></div>`}</div>`,
+ panel:()=>`<div class="big"><button class="hd row" data-a="min"><span class="g">Ping</span><span class="dim">cerrar</span></button>${list().map(s=>`<button class="item row" data-a="sel" data-id="${s.id}">${sq('tr88x44',s.st+s.id)}<span class="g cut ${s.st=='wait'?'or':s.st=='idle'?'dim':''}">${s.name}</span><span class="dim">${s.st=='run'?T(s):s.repo}</span></button>`).join('')}</div>`,
+ det:s=>`<div class="big">${sq('tr328x46',s.st+s.id)}<div class="pad"><h3>${s.name}</h3><div class="dim" style="margin-top:6px">${s.last}</div><button class="dim" style="margin-top:10px" data-a="back">Volver</button></div>${say}</div>`
+}};
+
+/* ---- pintado ---- */
+const pos={};
+function layout(){
+  const all=S.style=='*';document.body.className=(all?'all':'one')+' '+S.bg;
+  const n=all?(innerWidth>=1400?4:innerWidth>=700?2:1):1;
+  $('#cells').style.setProperty('--n',n);
+  $('#cells').innerHTML=(all?Object.keys(STY):[S.style]).map(k=>`<section class="cell" data-c="${k}"><div class="w ${k}"><div class="in"></div></div><div class="cap"><b>${k}. ${STY[k][0]}</b>${STY[k][1]}</div></section>`).join('');
+  document.querySelectorAll('.w').forEach(drag);
+}
+function place(w){
+  const c=w.parentElement,k=c.dataset.c+(S.style=='*'),W=w._w,H=w._h;
+  const p=pos[k]||(pos[k]={r:S.style=='*'?Math.max(12,(c.clientWidth-330)/2):380,t:S.style=='*'?56:72});
+  w.style.right=Math.min(Math.max(p.r,8),Math.max(8,c.clientWidth-W-8))+'px';
+  w.style.top=Math.min(Math.max(p.t,8),Math.max(8,c.clientHeight-H-8))+'px';
+}
+function draw(focus){
+  document.querySelectorAll('.w').forEach(w=>{
+    const k=w.parentElement.dataset.c,r=R[k],q=S.rq[0],i=$('.in',w);
+    i.innerHTML=S.mode=='card'&&q?r.card(q,get(q.sid),S.rq.length):S.mode=='panel'?(S.sel?r.det(get(S.sel)):r.panel()):r.min();
+    fx(performance.now(),i);
+    const b=w.offsetWidth-w.clientWidth;w._w=i.offsetWidth+b;w._h=i.offsetHeight+b;
+    w.style.width=w._w+'px';w.style.height=w._h+'px';place(w);
+  });
+  if(S.style!='*'&&S.sel)$('[data-in]')?.focus();
+  bar();
+}
+function bar(){
+  const b=(o,cur,a)=>Object.entries(o).map(([k,v])=>`<button data-${a}="${k}" aria-pressed="${k==cur}">${v}</button>`).join('');
+  $('#bS').innerHTML=b({'*':'Comparar',A:'A Monolito',B:'B Matriz',C:'C Instrumento',D:'D Señal'},S.style,'sty');
+  $('#bE').innerHTML=b(SCN,S.scene,'scn');$('#bO').innerHTML=S.style=='C'||S.style=='*'?b({h:'Horizontal',v:'Vertical'},S.ori,'ori'):'';$('#bB').innerHTML=b({dark:'Fondo oscuro',light:'Fondo claro'},S.bg,'bg');
+  history.replaceState(0,'','#'+[S.style,S.scene,S.bg,S.ori].join('/'));
+}
+function act(b){
+  const a=b.dataset.a;
+  if(a=='open'){S.mode=S.rq.length?'card':'panel';S.sel=null}
+  if(a=='min')S.mode='min';
+  if(a=='rot')S.ori=S.ori=='h'?'v':'h';
+  if(a=='back')S.sel=null;
+  if(a=='sel'){const id=+b.dataset.id,i=S.rq.findIndex(r=>r.sid==id);if(i>=0){S.rq.unshift(...S.rq.splice(i,1));S.mode='card'}else S.sel=id}
+  if(a=='ok'){const r=S.rq.shift(),s=get(r.sid);s.st='run';s.t=Date.now();if(!S.rq.length)S.mode='min'}
+  draw();
+}
+function send(v){
+  const s=get(S.sel);if(!v.trim())return;
+  s.st='run';s.t=Date.now();s.last='Tú: '+esc(v);S.sel=null;S.scene='run';S.mode='panel';draw();
+  timer=setTimeout(()=>{s.st='done';s.last='Hecho.';S.scene='done';draw()},5000);
+}
+let moved=false;
+/* al soltar junto a un borde se orienta solo */
+function edge(w,c,k){
+  const R=parseFloat(w.style.right),L=c.clientWidth-R-w._w,T=parseFloat(w.style.top),B=c.clientHeight-T-w._h,m=Math.min(L,R,T,B);
+  if(m>16)return;
+  S.ori=m==L||m==R?'v':'h';draw();
+  if(m==L)pos[k].r=c.clientWidth-w._w-8;if(m==R)pos[k].r=8;if(m==T)pos[k].t=8;if(m==B)pos[k].t=c.clientHeight-w._h-8;
+  place(w);
+}
+function drag(w){
+  w.onpointerdown=e=>{
+    moved=false;if(e.target.closest('input,.cmd'))return;
+    const c=w.parentElement,k=c.dataset.c+(S.style=='*'),x=e.clientX,y=e.clientY,r=parseFloat(w.style.right),t=parseFloat(w.style.top);
+    const mv=v=>{const dx=v.clientX-x,dy=v.clientY-y;if(!moved&&Math.hypot(dx,dy)<4)return;moved=true;pos[k]={r:r-dx,t:t+dy};place(w)};
+    const up=()=>{removeEventListener('pointermove',mv);removeEventListener('pointerup',up);if(moved&&S.style=='C'&&S.mode=='min')edge(w,c,k)};
+    addEventListener('pointermove',mv);addEventListener('pointerup',up);
+  };
+}
+addEventListener('click',e=>{
+  const b=e.target.closest('button');if(!b)return;const d=b.dataset;
+  if(d.sty){S.style=d.sty;layout();draw()}else if(d.scn)scene(d.scn);else if(d.ori){S.ori=d.ori;draw()}else if(d.bg){S.bg=d.bg;layout();draw()}
+  else if(d.a&&!moved)act(b);
+});
+addEventListener('keydown',e=>{if(e.target.matches('[data-in]')){if(e.key=='Enter'&&!e.isComposing)send(e.target.value);if(e.key=='Escape'){S.sel=null;draw()}}});
+addEventListener('resize',()=>{layout();draw()});
+
+/* ---- puntos y trazas ---- */
+const F={0:'3E5149453E',1:'00427F4000',2:'4261514946',3:'2141454B31',4:'1814127F10',5:'2745454539',6:'3C4A494930',7:'0171090503',8:'3649494936',9:'064949291E',A:'7E1111117E',B:'7F49494936',C:'3E41414122',D:'7F4141221C',E:'7F49494941',F:'7F09090901',G:'3E4149497A',H:'7F0808087F',I:'00417F4100',L:'7F40404040',M:'7F020C027F',N:'7F0408107F',O:'3E4141413E',P:'7F09090906',R:'7F09192946',S:'4649494931',T:'01017F0101',U:'3F4040403F',V:'1F2040201F',X:'6314081463',Z:'6151494543','/':'2010080402',' ':'0000000000'};
+function glyph(ch,f){const h=F[ch]||F[' '];for(let c=0;c<5;c++){const v=parseInt(h.substr(c*2,2),16);for(let r=0;r<7;r++)if(v>>r&1)f(c,r)}}
+function cv(el,w,h){const d=devicePixelRatio||1;if(el._k!=w+'x'+h+d){el.width=w*d;el.height=h*d;el.style.width=w+'px';el.style.height=h+'px';el._k=w+'x'+h+d}const g=el.getContext('2d');g.setTransform(d,0,0,d,0,0);g.clearRect(0,0,w,h);return g}
+const ring=[[0,0],[1,0],[2,0],[3,0],[4,0],[4,1],[4,2],[4,3],[4,4],[3,4],[2,4],[1,4],[0,4],[0,3],[0,2],[0,1]];
+function icon(st,ms,on){
+  if(st=='run'){const h=Math.floor(ms/75)%16;for(let i=0;i<7;i++){const [x,y]=ring[(h-i+16)%16];on(x,y,`rgba(242,242,242,${1-i*.13})`)}}
+  else if(st=='wait'){if(ms%1000<680)[0,1,2,4].forEach(y=>on(2,y,'#ff3b30'))}
+  else if(st=='done')[[0,2],[1,3],[2,2],[3,1],[4,0]].forEach(([x,y])=>on(x,y+.0,'#f2f2f2'));
+  else on(2,2,'#8d8d8d');
+}
+const noise=(x,s)=>Math.sin(x*.21+s)*.5+Math.sin(x*.53+s*2.1)*.32+Math.sin(x*1.17+s*.7)*.18;
+function trace(el,w,h,key,ms){
+  const g=cv(el,w,h),st=key.replace(/\d/g,''),s=+(key.match(/\d/)||[1])[0],m=h/2,A=h*.36,off=ms*.045;
+  g.lineWidth=1.25;g.lineJoin='round';g.strokeStyle={run:'#7fe3ff',wait:'#ff7a45',done:'#e4eef2',idle:'#40525c'}[st];g.beginPath();
+  for(let x=0;x<=w;x+=.5){let y=0;
+    if(st=='run')y=noise(x+off,s*3)*A*(.55+.45*Math.sin((x+off)*.045+s));
+    if(st=='wait'){const P=Math.min(w*.8,120),u=((x+off*1.3)%P+P)%P-P/2;y=u>-9&&u<-5?-.18*A:u>=-3&&u<0?(u+3)/3*-A*1.15:u>=0&&u<3?(-1.15+u/3*1.9)*A:u>=3&&u<6?(.75-(u-3)/3*.75)*A:0}
+    if(st=='done'&&x<w*.35)y=noise(x,s*3)*A*Math.pow(1-x/(w*.35),1.5);
+    x?g.lineTo(x,m+y):g.moveTo(x,m+y)}
+  g.stroke();
+  if(st=='done'){g.fillStyle='#e4eef2';g.fillRect(w-7,m-2.5,5,5)}
+}
+function fx(ms,root=document){
+  if(still)ms=300;
+  root.querySelectorAll('[data-fx]').forEach(el=>{const x=el.dataset.fx,k=el.dataset.k;
+    if(x=='gl'){const g=cv(el,19,19);for(let i=0;i<25;i++){g.fillStyle='#1f1f1f';g.fillRect(i%5*4,Math.floor(i/5)*4,3,3)}icon(k,ms,(a,b,c)=>{g.fillStyle=c;g.fillRect(a*4,b*4,3,3)})}
+    else if(x=='mx'){const g=cv(el,96,26),d=(a,b,c)=>{g.fillStyle=c;g.fillRect(a*3+.5,b*3-.5,2,2)};
+      for(let a=0;a<32;a++)for(let b=0;b<9;b++)d(a,b,'#1c1c1c');
+      const o=over(),w=cnt('wait'),r=cnt('run');icon(o=='wait'?'run':o,ms,(a,b,c)=>d(a+2,b+2,c));
+      glyph(String(r),(a,b)=>d(a+11,b+1,r?'#f2f2f2':'#777'));
+      if(w&&ms%1000<680)glyph(String(w),(a,b)=>d(a+23,b+1,'#ff3b30'));
+      else if(w)glyph(String(w),(a,b)=>d(a+23,b+1,'#8a2620'))}
+    else{const [w,h]=x.slice(2).split('x').map(Number);trace(el,w,h,k,ms)}});
+  root.querySelectorAll('[data-px]').forEach(el=>{const t=el.dataset.px,p=+el.dataset.p;if(el._d)return;el._d=1;const g=cv(el,(t.length*6-1)*p,7*p);g.fillStyle=el.dataset.c;[...t].forEach((c,i)=>glyph(c,(a,b)=>g.fillRect((i*6+a)*p,b*p,p-.6,p-.6)))});
+  root.querySelectorAll('[data-seg]').forEach(el=>{const st=el.dataset.seg,n=el.children.length,h=Math.floor(ms/110)%(n+3);[...el.children].forEach((c,i)=>{const on=st=='run'?i<=h&&i>h-4:st!='idle';c.style.background=on?(st=='wait'?(ms%1000<680?'#c8ff2e':'#5d7717'):st=='done'?'#d9ddd4':'#aab39d'):'#282b25'})});
+  root.querySelectorAll('[data-t]').forEach(el=>{const s=Math.max(0,Math.floor((Date.now()-el.dataset.t)/1000)),v=Math.floor(s/60)+':'+String(s%60).padStart(2,'0');if(el.textContent!=v)el.textContent=v});
+}
+const h=decodeURIComponent(location.hash.slice(1)).split('/');
+if(STY[h[0]])S.style=h[0];if(h[0]=='*')S.style='*';if(h[3]=='v')S.ori='v';if(h[2]=='light')S.bg='light';
+layout();scene(SCN[h[1]]?h[1]:'wait');
+(function loop(ms){fx(ms);requestAnimationFrame(loop)})(performance.now());
+</script>
+</body>
+</html>
