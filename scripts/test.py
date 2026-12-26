@@ -50,6 +50,24 @@ try:
     src = {f: open(f"{ROOT}/Sources/Ping/{f}").read() for f in os.listdir(ROOT + "/Sources/Ping")}; S = r'"((?:[^"\\]|\\.)*)"'
     en = dict(re.findall(S + r":\s*" + S, src.pop("Lang.swift").split("let english", 1)[1])); used = {k for t in src.values() for k in re.findall(r"\bT\(" + S, t)}
     x = (sorted(used - set(en)), sorted(set(en) - used), [k for k in en if k.count("%@") != en[k].count("%@")]); ok(f"traducciones: {len(used)} textos, ninguno falta ni sobra", len(used) > 90 and x == ([], [], []), x)
+    x = cmd("config"); base = (x["dark"], x["light"])
+    old = [dict(zip("bg fg strong dim hair off hov acid accent acidDim corner busy head grid code quote inverse onAcid onAccent".split(), v)) for v in (
+        [0x070807, 0xD9DDD4, 0xFFFFFF, 0x878D80, 0x30332D, 0x282B25, 0x12140F, 0xC8FF2E, 0xC8FF2E, 0x5D7717, 0xD9DDD4, 0xAAB39D, 0x10120E, 0x131512, 0x151813, 0xA6AC9F, 0, 0, 0],
+        [0xFFFFFF, 0x14181C, 0, 0x5C6873, 0xCFD8DF, 0xDDE5EB, 0xE6F2FF, 0x1A9CFF, 0x0055FF, 0xA6D4FF, 0x0055FF, 0x4E5D69, 0xF3F7FA, 0xF1F5F8, 0xF3F7FA, 0x46525D, 0xFFFFFF, 0, 0])]
+    ok("colores: los originales no cambian ningún tono", base == tuple(old), base)
+    def lum(c): return sum(k * (v / 12.92 if v <= .04045 else ((v + .055) / 1.055) ** 2.4) for k, v in zip((.2126, .7152, .0722), ((c >> s & 255) / 255 for s in (16, 8, 0))))
+    def con(a, b): a, b = sorted((lum(a), lum(b))); return (b + .05) / (a + .05)
+    for l, m in ((False, "dark"), (True, "light")):
+        poor = []; ps = cmd("config", light=l)["presets"]
+        for p in ps[1:] + ["000000/FFFFFF", "FFFFFF/000000", "808080/808080", "767676/7A7A7A", "FF0000/00FF00", "0000FF/FF0000", "FFFF00/FFFFFF", "FFFFFF/FFFF00", "000000/00000A"]:
+            x = cmd("config", pair=p); t = x[m]; f = lambda a, b: con(t[a], t[b])
+            low = {k: round(v, 2) for k, v in {**{k: f(k, "bg") for k in ("fg", "strong", "dim", "quote", "accent")}, "onAcid": f("onAcid", "acid"), "onAccent": f("onAccent", "accent"), "inverse": f("inverse", "fg")}.items() if v < 4.5}
+            if low or f("acid", "bg") < 1.5 or t["bg"] != int(p[:6], 16) or [c for i, c in enumerate(x["ansi"]) if i and con(c, t["bg"]) < 4.5]: poor.append((p, low))
+        ok(f"colores: todo se lee con cualquier combinación ({m})", not poor and len(ps) == 5, poor)
+        x = cmd("config", pair="FF0000/00FF00"); o = "dark" if l else "light"; ok(f"colores: cambiar un modo no toca el otro ({m})", x[m] != old[l] and x[o] == old[not l], x)
+        x = cmd("config", pair="rojo"); ok(f"colores: rechaza lo que no es un color ({m})", not x["ok"] and x[m]["bg"] == 0xFF0000, x)
+        x = cmd("config", pair=""); ok(f"colores: restablecer devuelve los originales ({m})", (x["dark"], x["light"]) == base, x)
+    cmd("config", light=False)
     x = cmd("config"); ok("sonido: Tink de serie", (x["sound"], x["tone"], x["file"]) == (True, "Tink", ""), x)
     x = cmd("config", tone="Glass"); ok("sonido: al elegirlo suena", x["tone"] == "Glass" and x["sound"] and x["playing"], x)
     x = cmd("config", tone=""); ok("sonido: «Ninguno» lo apaga y recuerda el anterior", not x["sound"] and not x["playing"] and x["tone"] == "Glass", x)

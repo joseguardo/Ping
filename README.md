@@ -32,6 +32,7 @@ The installer copies the app to `~/Applications`, so you can open it from Launch
 - Lets you answer permission requests, questions and plans. You can edit a plan before approving it.
 - Opens new Claude sessions, and terminals in the same folder as a session.
 - Attaches files and screenshots.
+- Lets you choose its two colours, background and accent, for dark and light mode.
 - Works in English and Spanish.
 
 ## Good to know

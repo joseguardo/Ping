@@ -59,7 +59,7 @@ struct IconButton: View {
     @State private var over = false
     var body: some View {
         Button(action: act) {
-            Image(systemName: icon).font(.system(size: size)).foregroundStyle(over ? .black : tint).frame(width: size * 2, height: size + 12)
+            Image(systemName: icon).font(.system(size: size)).foregroundStyle(over ? .onAcid : tint).frame(width: size * 2, height: size + 12)
                 .background(over ? Color.acid : .clear).contentShape(Rectangle())
         }.buttonStyle(.plain).onHover { over = $0 }.help(name).accessibilityLabel(name)
     }

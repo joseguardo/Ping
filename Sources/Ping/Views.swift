@@ -8,13 +8,12 @@ extension Color {
     init(_ dark: UInt32, light: UInt32) {
         self.init(nsColor: NSColor(name: nil) { a in NSColor(Color(a.bestMatch(from: [.aqua, .darkAqua]) == .aqua ? light : dark)) })
     }
-    static let bg = Color(0x070807, light: 0xFFFFFF), fg = Color(0xD9DDD4, light: 0x14181C), strong = Color(0xFFFFFF, light: 0x000000)
-    static let dim = Color(0x878D80, light: 0x5C6873), hair = Color(0x30332D, light: 0xCFD8DF), off = Color(0x282B25, light: 0xDDE5EB), hov = Color(0x12140F, light: 0xE6F2FF)
-    /// `acid` es para rellenos (con texto negro encima); `accent`, para letras y líneas.
-    static let acid = Color(0xC8FF2E, light: 0x1A9CFF), accent = Color(0xC8FF2E, light: 0x0055FF), acidDim = Color(0x5D7717, light: 0xA6D4FF)
-    static let corner = Color(0xD9DDD4, light: 0x0055FF)
-    static let busy = Color(0xAAB39D, light: 0x4E5D69), head = Color(0x10120E, light: 0xF3F7FA), grid = Color(0x131512, light: 0xF1F5F8)
-    static let code = Color(0x151813, light: 0xF3F7FA), quote = Color(0xA6AC9F, light: 0x46525D), inverse = Color(0x000000, light: 0xFFFFFF)
+    // Los tonos salen de los dos colores elegidos: ver Theme.swift.
+    static var bg: Color { Theme.color(.bg) }; static var fg: Color { Theme.color(.fg) }; static var strong: Color { Theme.color(.strong) }; static var dim: Color { Theme.color(.dim) }
+    static var hair: Color { Theme.color(.hair) }; static var off: Color { Theme.color(.off) }; static var hov: Color { Theme.color(.hov) }; static var acid: Color { Theme.color(.acid) }
+    static var accent: Color { Theme.color(.accent) }; static var acidDim: Color { Theme.color(.acidDim) }; static var corner: Color { Theme.color(.corner) }; static var busy: Color { Theme.color(.busy) }
+    static var head: Color { Theme.color(.head) }; static var grid: Color { Theme.color(.grid) }; static var code: Color { Theme.color(.code) }; static var quote: Color { Theme.color(.quote) }
+    static var inverse: Color { Theme.color(.inverse) }; static var onAcid: Color { Theme.color(.onAcid) }; static var onAccent: Color { Theme.color(.onAccent) }
 }
 func mono(_ s: CGFloat, _ w: Font.Weight = .regular) -> Font { .system(size: s, weight: w, design: .monospaced) }
 /// Letra de la interfaz. La monoespaciada queda para comandos, código, tiempos y contadores.
@@ -85,7 +84,7 @@ struct Btn: View {
     init(_ t: String, accent: Bool = false, _ act: @escaping () -> Void) { self.t = t; self.accent = accent; self.act = act }
     var body: some View {
         Button(action: act) {
-            Text(t).font(ui(13)).foregroundStyle(over ? (accent ? Color.black : .inverse) : accent ? .accent : .fg)
+            Text(t).font(ui(13)).foregroundStyle(over ? (accent ? Color.onAccent : .inverse) : accent ? .accent : .fg)
                 .frame(maxWidth: .infinity, maxHeight: .infinity).background(over ? (accent ? Color.accent : .fg) : .clear).contentShape(Rectangle())
         }.buttonStyle(.plain).onHover { over = $0 }
     }
@@ -117,7 +116,7 @@ struct StopButton: View {
         if x.agent == .claude, x.pid != nil || s.demo {
             let n = T("Terminar «%@». Se retoma con claude --resume", x.title)
             Hover(act: tap) {
-                if sure { Text(T("¿Terminar?")).font(ui(12, .medium)).foregroundStyle(Color.black).padding(.horizontal, 8).frame(height: 22).background(Color.acid) }
+                if sure { Text(T("¿Terminar?")).font(ui(12, .medium)).foregroundStyle(Color.onAcid).padding(.horizontal, 8).frame(height: 22).background(Color.acid) }
                 else { Image(systemName: "xmark").font(.system(size: 9, weight: .medium)).foregroundStyle(Color.dim).frame(width: 22, height: 22) }
             }.help(n).accessibilityLabel(sure ? T("¿Seguro? Pulsa otra vez") : n)
         }
@@ -169,12 +168,12 @@ struct Root: View {
     @ObservedObject var s: Store
     let corner: Alignment, onSize: (CGSize) -> Void
     var body: some View {
-        content.id(s.lang).fixedSize()   // al cambiar de idioma se redibuja todo
+        content.id([s.lang.rawValue, s.darkPair.text, s.lightPair.text]).fixedSize()   // al cambiar de idioma o de colores se redibuja todo
            .foregroundStyle(Color.fg)
             .onGeometryChange(for: CGSize.self) { $0.size } action: { onSize($0) }
             .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: corner)
             .background(Color.bg)
-            .overlay(Rectangle().strokeBorder(Color.hair)).overlay(Corners())
+            .overlay(Rectangle().strokeBorder(Color.hair)).overlay(Corners().id([s.darkPair, s.lightPair]))
             .contextMenu {
                 Button(s.vertical ? T("Poner en horizontal") : T("Poner en vertical")) { s.vertical.toggle() }
                 Button(s.light ? T("Modo oscuro") : T("Modo claro")) { s.light.toggle() }
@@ -208,7 +207,7 @@ struct Mini: View {
                     else if done > 0 { Text(T("FIN")).bold() } else if err > 0 { Text(T("ERR")).bold() }
                     else { Text("△"); Text("00") }
                 }
-                .foregroundStyle(wait > 0 ? .black : done > 0 ? .accent : err > 0 ? .fg : .dim)
+                .foregroundStyle(wait > 0 ? Color.onAcid : done > 0 ? .accent : err > 0 ? .fg : .dim)
                 .frame(width: v ? 40 : 55, height: v ? 52 : 28).background(wait > 0 ? Color.acid : .clear)
             }.font(mono(12)).contentShape(Rectangle())
         }.buttonStyle(.plain)
@@ -343,10 +342,10 @@ struct NewSession: View {
     func go(_ t: String, _ f: [URL]) { s.start(t, in: cwd, plan: plan, free: free, files: f) }
 }
 struct Check: View {
-    let t: String, on: Bool, act: () -> Void
-    init(_ t: String, _ on: Bool, _ act: @escaping () -> Void) { self.t = t; self.on = on; self.act = act }
+    let t: String, on: Bool, pair: Pair?, act: () -> Void
+    init(_ t: String, _ on: Bool, pair: Pair? = nil, _ act: @escaping () -> Void) { self.t = t; self.on = on; self.pair = pair; self.act = act }
     var body: some View {
-        Hover(act: act) { HStack(spacing: 8) { Text(on ? "■" : "□").foregroundStyle(Color.accent); Text(t).lineLimit(1).truncationMode(.middle) }.padding(.horizontal, 12).frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .leading) }
+        Hover(act: act) { HStack(spacing: 8) { Text(on ? "■" : "□").foregroundStyle(Color.accent); if let pair { Swatch(colors: [pair.bg, pair.accent]) }; Text(t).lineLimit(1).truncationMode(.middle) }.padding(.horizontal, 12).frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .leading) }
             .accessibilityLabel(t).accessibilityAddTraits(on ? .isSelected : [])
     }
 }
@@ -359,7 +358,7 @@ struct Power: View {
     @ObservedObject var s: Store
     var body: some View { IconButton(icon: "power", name: T("Salir de Ping: deja de escuchar a los agentes"), size: 12, tint: .dim) { s.terms.quit() } }
 }
-/// Idioma de Ping y sonido del aviso. Cada sonido suena al elegirlo.
+/// Idioma de Ping, sus dos colores y sonido del aviso. Cada sonido suena al elegirlo.
 struct Config: View {
     @ObservedObject var s: Store
     @State private var bad: String?   // archivo que no se pudo usar
@@ -369,6 +368,21 @@ struct Config: View {
             HStack { Text(T("Configuración")).fontWeight(.medium).foregroundStyle(Color.strong); Spacer(); Hover { s.settings = false } c: { Text(T("volver")).foregroundStyle(Color.dim).frame(height: 22) } }.padding(.horizontal, 12).frame(height: 30)
             title(T("Idioma"))
             HStack(spacing: 0) { ForEach(Lang.allCases, id: \.self) { l in if l != Lang.allCases.first { VLine() }; Check(l.name, s.lang == l) { s.lang = l } } }.frame(height: 32)
+            title(s.light ? T("Colores del modo claro") : T("Colores del modo oscuro"))
+            let ps = Pair.presets(light: s.light)
+            ForEach(Array(stride(from: 0, to: ps.count, by: n)), id: \.self) { i in
+                HStack(spacing: 0) { ForEach(i..<i + n, id: \.self) { j in
+                    if j > i { VLine() }
+                    if j < ps.count { Check(ps[j].name, s.pair == ps[j].pair, pair: ps[j].pair) { Picker.shared.close(); s.pair = ps[j].pair } } else { Color.clear }
+                } }.frame(height: 30)
+                HLine()
+            }
+            HStack(spacing: 0) {
+                well(T("Fondo"), \.bg); VLine(); well(T("Acento"), \.accent)
+                if s.pair != .original(light: s.light) {
+                    VLine(); Hover { Picker.shared.close(); s.pair = .original(light: s.light) } c: { Text(T("restablecer")).foregroundStyle(Color.dim).padding(.horizontal, 12).frame(maxHeight: .infinity) }
+                }
+            }.frame(height: 32)
             title(T("Sonido cuando te necesitan"))
             ForEach(Array(stride(from: 0, to: all.count, by: n)), id: \.self) { i in
                 if i > 0 { HLine() }
@@ -386,6 +400,11 @@ struct Config: View {
             }.frame(height: 32)
             if let bad { Text(T("No se puede usar «%@»: macOS no lo reproduce o no se pudo copiar", bad)).foregroundStyle(Color.accent).fixedSize(horizontal: false, vertical: true).padding(.horizontal, 12).padding(.bottom, 8).frame(maxWidth: .infinity, alignment: .leading) }
         }.font(ui(13)).frame(width: s.vertical ? 340 : 560)
+    }
+    /// Uno de los dos colores: al pulsarlo se abre el selector de macOS.
+    func well(_ t: String, _ part: WritableKeyPath<Pair, UInt32>) -> some View {
+        Hover { Picker.shared.open(s, part) } c: { HStack(spacing: 8) { Swatch(colors: [s.pair[keyPath: part]]); Text(t).lineLimit(1) }.padding(.horizontal, 12).frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .leading) }
+            .help(T("Elegir otro color")).accessibilityLabel(t)
     }
     func pick() { Files.sound(over: s.panel) { u in bad = s.load(u) ? nil : u.lastPathComponent } }
     func title(_ t: String) -> some View {
@@ -572,7 +591,7 @@ struct Card: View {
     }
     var tall: some View {
         VStack(spacing: 0) {
-            HStack(spacing: 0) { Button { s.mode = .min } label: { HStack { Text(title); Spacer(); Text(count) }.fontWeight(.semibold).foregroundStyle(.black).padding(.horizontal, 12).frame(height: 30).contentShape(Rectangle()) }.buttonStyle(.plain).help(T("Minimizar sin responder")); SizeButton(s: s, tint: .black).padding(.trailing, 6) }.background(Color.acid)
+            HStack(spacing: 0) { Button { s.mode = .min } label: { HStack { Text(title); Spacer(); Text(count) }.fontWeight(.semibold).foregroundStyle(Color.onAcid).padding(.horizontal, 12).frame(height: 30).contentShape(Rectangle()) }.buttonStyle(.plain).help(T("Minimizar sin responder")); SizeButton(s: s, tint: .onAcid).padding(.trailing, 6) }.background(Color.acid)
             Facts([(T("agente"), x.agent.label), (T("repo"), x.repo), (T("sesión"), x.title)]); HLine(); Tree(x: x)
             if draft != nil { message.padding(8).frame(height: room) } else { Fit(max: room) { message.onGeometryChange(for: CGFloat.self) { $0.size.height } action: { real = $0 }.padding(.horizontal, 12).padding(.vertical, 14) }.background(GridBG()) }
             HLine()
@@ -589,7 +608,7 @@ struct Card: View {
     var wide: some View {
         HStack(spacing: 0) {
             Button { s.mode = .min } label: {
-                VStack(alignment: .leading) { Text(title); Spacer(); Text(count); Clock(since: r.at) }.fontWeight(.semibold).foregroundStyle(.black)
+                VStack(alignment: .leading) { Text(title); Spacer(); Text(count); Clock(since: r.at) }.fontWeight(.semibold).foregroundStyle(Color.onAcid)
                     .padding(.horizontal, 12).padding(.vertical, 10).frame(width: 92, alignment: .leading).background(Color.acid).contentShape(Rectangle())
             }.buttonStyle(.plain).help(T("Minimizar sin responder"))
             VStack(alignment: .leading, spacing: 6) {

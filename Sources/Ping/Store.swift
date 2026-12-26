@@ -33,7 +33,7 @@ struct Project: Identifiable { let id: String, name: String, sessions: [Session]
     enum Mode { case min, card, panel }
     @Published var sessions: [String: Session] = [:]
     @Published var requests: [Request] = []
-    @Published var mode = Mode.min
+    @Published var mode = Mode.min { didSet { if mode != .panel { Picker.shared.close() } } }
     @Published var selected: String?
     @Published var project: String?   // terminal abierta desde la cabecera de un proyecto
     @Published var creating: String? { didSet { note = nil; retry = nil } }  // carpeta de la sesión que se está creando
@@ -49,7 +49,7 @@ struct Project: Identifiable { let id: String, name: String, sessions: [Session]
     weak var panel: NSPanel?
     var demoFiles: [URL] = []
     @Published var vertical = UserDefaults.standard.bool(forKey: "vertical") { didSet { UserDefaults.standard.set(vertical, forKey: "vertical") } }
-    @Published var settings = false   // pantalla de configuración
+    @Published var settings = false { didSet { if !settings { Picker.shared.close() } } }   // pantalla de configuración
     @Published var lang = Lang.now { didSet { Lang.now = lang; Self.save(lang.rawValue, "lang") } }
     @Published var sound = Lang.testing ? true : UserDefaults.standard.object(forKey: "sound") as? Bool ?? true { didSet { Self.save(sound, "sound") } }
     /// Sonido de macOS, o `own` para el archivo del usuario.
@@ -88,8 +88,12 @@ struct Project: Identifiable { let id: String, name: String, sessions: [Session]
         } catch { try? fm.removeItem(atPath: tmp); file = Self.stored(); return false }
         file = Self.stored(); choose(Self.own); return true
     }
-    @Published var light = UserDefaults.standard.bool(forKey: "light") { didSet { UserDefaults.standard.set(light, forKey: "light"); theme() } }
-    func theme() { panel?.appearance = NSAppearance(named: light ? .aqua : .darkAqua); terms.repaint() }
+    @Published var light = Lang.testing ? false : UserDefaults.standard.bool(forKey: "light") { didSet { Self.save(light, "light"); Picker.shared.close(); theme() } }
+    @Published var darkPair = Theme.dark { didSet { Theme.dark = darkPair; Self.save(darkPair.text, Theme.key(light: false)); theme() } }
+    @Published var lightPair = Theme.light { didSet { Theme.light = lightPair; Self.save(lightPair.text, Theme.key(light: true)); theme() } }
+    /// Los dos colores del modo actual.
+    var pair: Pair { get { light ? lightPair : darkPair } set { if light { lightPair = newValue } else { darkPair = newValue } } }
+    func theme() { Theme.isLight = light; panel?.appearance = NSAppearance(named: light ? .aqua : .darkAqua); terms.repaint() }
     var demo = false
     private var calls: [UUID: Call] = [:]      // peticiones que esperan decisión
     private var waiters: [String: Call] = [:]  // como mucho una espera de prompt por sesión

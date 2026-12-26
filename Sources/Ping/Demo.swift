@@ -101,7 +101,10 @@ import PingCore
             if let t = m["tone"] as? String { s.choose(t.isEmpty ? nil : t) }
             if let f = m["file"] as? String { good = s.load(URL(fileURLWithPath: f)) }
             if m["play"] as? Bool == true { s.chime() }
-            return c.reply(Reply(stdout: Wire.text(["ok": good, "lang": s.lang.rawValue, "sound": s.sound, "tone": s.tone, "file": s.file?.lastPathComponent ?? "", "playing": s.playing?.isPlaying ?? false, "seconds": s.playing?.duration ?? 0] as JSON)))
+            if let l = m["light"] as? Bool { s.light = l }
+            if let p = m["pair"] as? String { if p.isEmpty { s.pair = .original(light: s.light) } else if let p = Pair(p) { s.pair = p } else { good = false } }
+            let tones = { (l: Bool) in Dictionary(uniqueKeysWithValues: zip(Tone.allCases.map { "\($0)" }, Theme.shades(l ? Theme.light : Theme.dark, light: l).map(Int.init))) }
+            return c.reply(Reply(stdout: Wire.text(["ok": good, "lang": s.lang.rawValue, "sound": s.sound, "tone": s.tone, "file": s.file?.lastPathComponent ?? "", "playing": s.playing?.isPlaying ?? false, "seconds": s.playing?.duration ?? 0, "dark": tones(false), "light": tones(true), "ansi": Theme.ansi(light: s.light).map(Int.init), "presets": Pair.presets(light: s.light).map(\.pair.text)] as JSON)))
         case "ui": if let v = m["vertical"] as? Bool { s.vertical = v }; s.mode = m["mode"] as? String == "panel" ? .panel : .min; s.selected = m["select"] as? String; s.project = m["project"] as? String
         case "termin": s.terms.show(m["cwd"] as? String ?? ""); if m["add"] as? Bool == true { s.terms.add(m["cwd"] as? String ?? "") }; s.terms.active(m["cwd"] as? String ?? "")?.view.send(txt: m["text"] as? String ?? "")
         case "claude": s.terms.add(m["cwd"] as? String ?? "", claude: m["args"] as? [String] ?? [])

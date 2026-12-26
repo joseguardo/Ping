@@ -15,7 +15,9 @@ Panel flotante para macOS que avisa cuando tus agentes (Claude Code y Codex) ter
 
 Clic: abrir. Arrastrar: mover (junto a un borde cambia de orientación). Clic derecho: opciones y salir. «Ocultar» encoge el panel; el botón de encendido, junto a la tuerca, cierra Ping: deja de escuchar a los agentes hasta que abras `~/Applications/Ping.app` o vuelvas a iniciar sesión en el Mac. El sol o la luna, junto a «ir allí», cambia entre claro y oscuro.
 
-La tuerca del panel inicial abre la configuración: idioma de Ping (español o inglés, por defecto el del sistema; no cambia el de los agentes) y sonido del aviso: uno de macOS, un archivo tuyo (MP3, WAV, M4A, AIFF…) o ninguno. Del archivo se guarda una copia en `~/.ping/sound` y suenan 5 segundos como mucho. Los textos en inglés están en `Lang.swift`.
+La tuerca del panel inicial abre la configuración: idioma de Ping (español o inglés, por defecto el del sistema; no cambia el de los agentes), sus dos colores y sonido del aviso: uno de macOS, un archivo tuyo (MP3, WAV, M4A, AIFF…) o ninguno. Del archivo se guarda una copia en `~/.ping/sound` y suenan 5 segundos como mucho. Los textos en inglés están en `Lang.swift`.
+
+Los dos colores son el fondo y el acento: hay combinaciones listas y puedes elegir cualquier otra. El modo oscuro y el claro guardan cada uno la suya. Ping calcula los demás tonos (`Theme.swift`) y corrige los que no se leerían.
 
 Dentro de una sesión: el clip adjunta archivos (también se pueden arrastrar), la cámara captura la pantalla y `>_` abre una terminal en la misma carpeta que la sesión. Las terminales siguen vivas al ocultarlas, no al salir de Ping.
 

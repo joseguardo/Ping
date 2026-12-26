@@ -23,14 +23,12 @@ import SwiftTerm
         let args = claude.map { ["-i", "-c", "\(bin) \"$@\"; exec \(sh) -l", "ping"] + $0 } ?? []
         view.startProcess(executable: sh, args: args, environment: e, execName: "-" + (sh as NSString).lastPathComponent, currentDirectory: ok ? cwd : NSHomeDirectory())
     }
-    /// Colores de la terminal según el modo. En claro, los 16 colores se oscurecen para leerse sobre blanco.
+    /// Colores de la terminal según el modo y los dos colores elegidos.
     func paint() {
-        let light = UserDefaults.standard.bool(forKey: "light")
-        func c(_ d: UInt32, _ l: UInt32) -> NSColor { NSColor(SwiftUI.Color(light ? l : d)) }
-        view.nativeBackgroundColor = c(0x070807, 0xFFFFFF); view.nativeForegroundColor = c(0xD9DDD4, 0x14181C); view.caretColor = c(0xC8FF2E, 0x0055FF)
-        let p: [UInt32] = light
-            ? [0x14181C, 0xB3261E, 0x1B7A3D, 0x8A5A00, 0x0057B8, 0x8E2F9E, 0x00707A, 0x5C6873, 0x46525D, 0xD0362C, 0x23934B, 0xA06A00, 0x0072D6, 0xA63DB8, 0x00858F, 0x2B333A]
-            : [0x1C1F1A, 0xF2665B, 0x8BD450, 0xE0C04A, 0x6BA8F5, 0xD08BE8, 0x5CCFD6, 0xD9DDD4, 0x878D80, 0xFF8A80, 0xB0F070, 0xF5DA6A, 0x94C2FF, 0xE3AEF5, 0x8AE8ED, 0xFFFFFF]
+        let light = Theme.isLight
+        let s = Theme.shades(light ? Theme.light : Theme.dark, light: light), p = Theme.ansi(light: light)
+        func c(_ t: Tone) -> NSColor { NSColor(SwiftUI.Color(s[t.rawValue])) }
+        view.nativeBackgroundColor = c(.bg); view.nativeForegroundColor = c(.fg); view.caretColor = c(.accent)
         view.installColors(p.map { SwiftTerm.Color(red: UInt16($0 >> 16 & 255) * 257, green: UInt16($0 >> 8 & 255) * 257, blue: UInt16($0 & 255) * 257) })
         view.needsDisplay = true
     }
