@@ -13,6 +13,10 @@ The tests use a temporary folder and don't touch your agent settings or sessions
 
 To check the design, save a picture of every screen: `.build/debug/Ping --shots /tmp/ping-shots --lang en`
 
+## Publish
+
+`scripts/update.sh` builds the latest commit on `main`, pushes it to GitHub and installs it. It needs write access to the repository. `scripts/install.py` only installs a build of GitHub's `main`, so the installed app always matches it. To look at unfinished work, run `scripts/build.sh` and then `open -n dist/Ping.app --args --demo`.
+
 ## Where things are
 
 - `Sources/PingCore`: the protocol, and replies in each agent's format.

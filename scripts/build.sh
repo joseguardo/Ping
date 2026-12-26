@@ -2,6 +2,9 @@
 # Compila y monta dist/Ping.app (firmada en local). No instala nada.
 set -euo pipefail
 cd "$(dirname "$0")/.."
+# El commit queda en la app: scripts/install.py solo instala lo que está en main de GitHub.
+COMMIT=""
+if [ -e .git ]; then COMMIT=$(git rev-parse HEAD); [ -z "$(git status --porcelain)" ] || COMMIT="$COMMIT-dirty"; fi
 swift build -c release
 A=dist/Ping.app/Contents
 mkdir -p "$A/MacOS" "$A/Helpers" "$A/Resources"
@@ -14,7 +17,7 @@ cp .build/release/ping-hook "$A/Helpers/ping-hook"
 T=$(mktemp -d); trap 'rm -rf "$T"' EXIT
 "$A/MacOS/Ping" --iconset "$T/Ping.iconset"
 iconutil -c icns "$T/Ping.iconset" -o "$A/Resources/Ping.icns"
-cat > "$A/Info.plist" <<'P'
+cat > "$A/Info.plist" <<P
 <?xml version="1.0" encoding="UTF-8"?>
 <!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
 <plist version="1.0"><dict>
@@ -26,6 +29,7 @@ cat > "$A/Info.plist" <<'P'
 <key>CFBundleShortVersionString</key><string>0.1</string>
 <key>LSMinimumSystemVersion</key><string>14.0</string>
 <key>LSUIElement</key><true/>
+<key>PingCommit</key><string>$COMMIT</string>
 </dict></plist>
 P
 codesign --force --sign - "$A/Helpers/ping-hook"

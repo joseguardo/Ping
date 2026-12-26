@@ -19,8 +19,9 @@ scripts/build.sh
 scripts/install.py
 ```
 
-The installer copies the app to `~/Applications`, starts it at login, and adds hooks to `~/.claude/settings.json` and `~/.codex/hooks.json`. If you have VS Code, it also installs a small companion extension from [`vscode/`](vscode). It backs up each existing file before changing it. Codex also asks you to approve the hooks once, with `/hooks`.
+The installer copies the app to `~/Applications`, so you can open it from Launchpad, starts it at login, and adds hooks to `~/.claude/settings.json` and `~/.codex/hooks.json`. If you have VS Code, it also installs a small companion extension from [`vscode/`](vscode). It backs up each existing file before changing it. Codex also asks you to approve the hooks once, with `/hooks`.
 
+- Update it: `git pull`, then `scripts/build.sh` and `scripts/install.py` again
 - Try it without installing: `open dist/Ping.app --args --demo`
 - See what the installer would change: `scripts/install.py --dry-run`
 - Uninstall, removing only what Ping added: `scripts/install.py --uninstall`

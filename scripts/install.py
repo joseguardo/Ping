@@ -49,6 +49,20 @@ def companion():
     if DRY: return
     r = run("--uninstall-extension", EXT) if UN else run("--install-extension", VSIX, "--force")
     if r.returncode: print("VS Code      no se ha podido:", (r.stderr or r.stdout).strip()[-300:], "\n             Ping sigue funcionando con enlaces")
+def git(*a): return subprocess.run(["git", "-C", ROOT, *a], capture_output=True, text=True).stdout.strip()
+def commit(app):
+    try:
+        with open(f"{app}/Contents/Info.plist", "rb") as f: return plistlib.load(f).get("PingCommit", "")
+    except FileNotFoundError: return ""
+def guard():
+    """Solo se instala lo que está en main de GitHub: así la app instalada nunca sale de una rama, de cambios a medias o de una copia vieja."""
+    how = "\nPara actualizar Ping: commit en main y scripts/update.sh. Para ver algo a medias: open -n dist/Ping.app --args --demo"
+    if not os.path.exists(f"{ROOT}/.git"):   # un ZIP descargado vale, pero no encima de una versión con commit conocido
+        if commit(APP): sys.exit("No se instala: esta carpeta no es un clon de git y ya hay un Ping instalado desde uno." + how)
+        return
+    git("fetch", "-q", "origin", "main"); main, built = git("rev-parse", "--verify", "-q", "refs/remotes/origin/main"), commit(f"{ROOT}/dist/Ping.app")
+    if not main or built != main: sys.exit(f"No se instala: lo compilado ({built[:7] + built[40:] or 'sin commit'}) no es main de GitHub ({main[:7] or 'no se encuentra'})." + how)
+LSREG = "/System/Library/Frameworks/CoreServices.framework/Frameworks/LaunchServices.framework/Support/lsregister"
 def launchctl(*a): return subprocess.run(["launchctl", *a], capture_output=True, text=True)
 def opened():
     """Los Ping abiertos, también a mano. Con argumentos (--demo, --shots) no cuentan: no escuchan a los agentes."""
@@ -68,6 +82,7 @@ def close():
 def running():
     r = launchctl("print", f"{me}/{LABEL}"); return "state = running" in r.stdout
 if not UN and not all(map(os.path.exists, (f"{ROOT}/dist/Ping.app", VSIX))): sys.exit("Falta dist/: ejecuta antes scripts/build.sh")
+if not UN and not DRY: guard()
 me = f"gui/{os.getuid()}"
 if UN:   # primero los hooks, luego la app
     merge(f"{H}/.claude/settings.json", CLAUDE); merge(f"{H}/.codex/hooks.json", CODEX)
@@ -83,6 +98,8 @@ if not DRY:
         shutil.copytree(f"{ROOT}/dist/Ping.app", APP, symlinks=True)
         # Nunca encima del que ya hay: macOS guarda la firma por inodo y mataría cada ejecución, dejando colgados los hooks.
         shutil.copy2(f"{APP}/Contents/Helpers/ping-hook", BIN + ".new"); os.replace(BIN + ".new", BIN)
+        # La copia compilada se quita: con dos Ping.app, macOS podría abrir la que no es.
+        subprocess.run([LSREG, "-u", f"{ROOT}/dist/Ping.app"], capture_output=True); shutil.rmtree(f"{ROOT}/dist/Ping.app")
         with open(AGENT, "wb") as f: plistlib.dump({"Label": LABEL, "ProgramArguments": [f"{APP}/Contents/MacOS/Ping"], "RunAtLoad": True, "KeepAlive": {"SuccessfulExit": False}, "ProcessType": "Interactive"}, f)
 if not UN:
     merge(f"{H}/.claude/settings.json", CLAUDE); merge(f"{H}/.codex/hooks.json", CODEX)

@@ -11,6 +11,7 @@ Panel flotante para macOS que avisa cuando tus agentes (Claude Code y Codex) ter
     scripts/install.py --dry-run      # qué cambiaría al instalar
     scripts/install.py                # instala y conecta los hooks
     scripts/install.py --uninstall    # quita solo lo que añadió Ping
+    scripts/update.sh                 # publica main en GitHub y actualiza la app instalada (si puedes escribir en el repositorio)
 
 Clic: abrir. Arrastrar: mover (junto a un borde cambia de orientación). Clic derecho: opciones y salir. «Ocultar» encoge el panel; el botón de encendido, junto a la tuerca, cierra Ping: deja de escuchar a los agentes hasta que abras `~/Applications/Ping.app` o vuelvas a iniciar sesión en el Mac. El sol o la luna, junto a «ir allí», cambia entre claro y oscuro.
 
