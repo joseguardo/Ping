@@ -13,7 +13,18 @@ git merge-base --is-ancestor origin/main HEAD || fail "GitHub tiene commits que 
 C=$(git rev-parse HEAD); W=.build/main
 git worktree prune
 if [ -e "$W/.git" ]; then git -C "$W" checkout -q --force --detach "$C"; else git worktree add -q --detach "$W" "$C"; fi
-"$W/scripts/build.sh"                              # si no compila, se para aquí: ni se publica ni se instala
+# Si no compila, se para aquí: ni se publica ni se instala. A veces el compilador de Swift se queda colgado: a los 3 minutos se corta y se repite una vez.
+python3 - "$W/scripts/build.sh" <<'P' || fail "no compila."
+import os, signal, subprocess, sys
+for _ in range(2):
+    p = subprocess.Popen(sys.argv[1:], start_new_session=True)
+    try: sys.exit(p.wait(180))
+    except subprocess.TimeoutExpired: print("El compilador se ha colgado.", flush=True)
+    finally:
+        try: os.killpg(p.pid, signal.SIGKILL)
+        except (ProcessLookupError, PermissionError): pass
+sys.exit(1)
+P
 git push -q origin "$C:refs/heads/main" || fail "GitHub no ha aceptado los commits."
 "$W/scripts/install.py" "$@"
 echo "Ping actualizado: $(git log -1 --format='%h %s' "$C")"
