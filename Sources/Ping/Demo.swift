@@ -2,7 +2,7 @@ import Foundation
 import PingCore
 
 @MainActor enum Demo {
-    static let scenes = ["idle", "run", "wait", "ask", "plan", "long", "done", "panel", "detail", "empty", "md", "mdplan", "files", "md2", "term", "projterm", "new", "planedit", "auto", "settings"]
+    static let scenes = ["idle", "run", "wait", "ask", "plan", "long", "done", "panel", "detail", "empty", "md", "mdplan", "files", "md2", "term", "projterm", "new", "planedit", "auto", "settings", "working"]
     static func load(_ s: Store, _ n: String) {
         func mk(_ id: String, _ a: Agent, _ name: String, _ repo: String, _ st: St, _ sec: Double, _ last: String) -> Session {
             Session(id: id, agent: a, name: name, cwd: "/x/" + repo, st: st, since: Date(timeIntervalSinceNow: -sec), last: last)
@@ -57,13 +57,14 @@ import PingCore
         case "long": s.requests = [rq("2", "Bash", ["command": (1...30).map { "psql -c \"update users set shard = \($0) where id % 30 = \($0 - 1)\"" }.joined(separator: "\n")], rule)]
         default: s.requests = []
         }
-        s.mode = ["wait", "ask", "plan", "long", "mdplan", "planedit"].contains(n) ? .card : ["panel", "detail", "empty", "md", "files", "md2", "term", "projterm", "new", "settings"].contains(n) ? .panel : .min
+        s.mode = ["wait", "ask", "plan", "long", "mdplan", "planedit"].contains(n) ? .card : ["panel", "detail", "empty", "md", "files", "md2", "term", "projterm", "new", "settings", "working"].contains(n) ? .panel : .min
         if n == "auto" { s.sessions["4"]?.auto = true; s.mode = .panel }
         s.settings = n == "settings"
         s.creating = n == "new" ? "/x/web" : nil
         if n == "projterm" { s.project = "/x/web"; s.terms.show("/x/web") } else { s.project = nil }
         if n == "term" { s.terms.show("/x/web") } else if n != "projterm" { s.terms.shown = [] }
         if ["detail", "md", "md2", "files", "term", "auto"].contains(n) { s.selected = "4" }
+        if n == "working" { s.selected = "1" }
     }
     /// Órdenes para scripts/test.py. Solo existen con PING_TEST=1.
     static func command(_ s: Store, _ t: String, _ m: JSON, _ c: Call) {

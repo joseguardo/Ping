@@ -63,6 +63,22 @@ struct Segments: View {
     }
 }
 
+/// El estado de una sesión en marcha: una luz recorre las letras al ritmo de `Segments`. Solo cambia el color, así la palabra no se mueve.
+struct Working: View {
+    @Environment(\.accessibilityReduceMotion) var still
+    let t: String; init(_ t: String) { self.t = t }
+    var body: some View {
+        if still { Text(t).foregroundStyle(Color.strong) }
+        else { TimelineView(.periodic(from: .now, by: 0.11)) { Text(lit(Int($0.date.timeIntervalSinceReferenceDate / 0.11))) }.accessibilityElement(children: .ignore).accessibilityLabel(t) }
+    }
+    func lit(_ k: Int) -> AttributedString {
+        let h = k % (t.count + 5) - 1   // los pasos de más son la pausa entre pasadas
+        return t.enumerated().reduce(into: AttributedString()) { r, c in
+            var a = AttributedString(String(c.element)); a.foregroundColor = c.offset == h ? .strong : abs(c.offset - h) == 1 ? .fg : .dim; r += a
+        }
+    }
+}
+
 struct Btn: View {
     let t: String, accent: Bool, act: () -> Void
     @State private var over = false
@@ -456,7 +472,7 @@ struct Detail: View {
         if s.vertical {
             VStack(spacing: 0) {
                 HStack(spacing: 12) { HStack(spacing: 5) { Pending(s: s); Text(x.title).fontWeight(.medium).foregroundStyle(Color.strong).lineLimit(1) }; Spacer(minLength: 0); link(T("ir allí")) { s.open(x.id) }; ThemeButton(s: s).padding(.horizontal, -6); SizeButton(s: s).padding(.horizontal, -6); link(T("volver")) { s.back() } }.padding(.horizontal, 12).frame(height: 30)
-                HLine(); Facts([(T("agente"), x.agent.label), (T("repo"), x.repo), (T("estado"), x.st.word)]); HLine(); Tree(x: x)
+                HLine(); Facts([(T("agente"), x.agent.label), (T("repo"), x.repo), (T("estado"), x.st.word)], live: x.st == .run ? 2 : nil); HLine(); Tree(x: x)
                 Fit(max: s.big ? s.tall(minus: term + 170) : 260) { MarkdownView(last, cwd: x.cwd).padding(12) }.background(GridBG())
                 if let n = x.notice { Text(n).foregroundStyle(Color.accent).padding(.horizontal, 12).padding(.bottom, 8).frame(maxWidth: .infinity, alignment: .leading) }
                 HLine(); Prompter(s: s, x: x, fill: false)
@@ -502,11 +518,12 @@ struct Tree: View {
     var body: some View { if x.tree != nil { TreeText(x: x).padding(.horizontal, 12).frame(maxWidth: .infinity, minHeight: 27, alignment: .leading); HLine() } }
 }
 struct Facts: View {
-    let f: [(String, String)]; init(_ f: [(String, String)]) { self.f = f }
+    let f: [(String, String)], live: Int?   // `live`: la casilla que se anima
+    init(_ f: [(String, String)], live: Int? = nil) { self.f = f; self.live = live }
     var body: some View {
         HStack(spacing: 0) { ForEach(0..<f.count, id: \.self) { i in
             if i > 0 { VLine() }
-            VStack(alignment: .leading, spacing: 2) { Text(f[i].0).font(ui(11)).foregroundStyle(Color.dim); Text(f[i].1).foregroundStyle(Color.strong).lineLimit(1) }.padding(.horizontal, 12).frame(maxWidth: .infinity, alignment: .leading)
+            VStack(alignment: .leading, spacing: 2) { Text(f[i].0).font(ui(11)).foregroundStyle(Color.dim); Group { if i == live { Working(f[i].1) } else { Text(f[i].1).foregroundStyle(Color.strong) } }.lineLimit(1) }.padding(.horizontal, 12).frame(maxWidth: .infinity, alignment: .leading)
         } }.frame(height: 48)
     }
 }
