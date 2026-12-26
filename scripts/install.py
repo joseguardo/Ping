@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """Instala Ping (o lo quita con --uninstall). Se puede repetir sin duplicar nada.
 --dry-run enseña los cambios sin hacerlos. --no-launch no toca el arranque automático."""
-import json, os, plistlib, shutil, subprocess, sys, time
+import json, os, plistlib, shutil, signal, subprocess, sys, time
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__))); H = os.path.expanduser("~")
 UN, DRY, NOL = (f in sys.argv for f in ("--uninstall", "--dry-run", "--no-launch"))
 BIN = f"{H}/.ping/bin/ping-hook"; APP = f"{H}/Applications/Ping.app"; LABEL = "local.ping.panel"; AGENT = f"{H}/Library/LaunchAgents/{LABEL}.plist"
@@ -50,12 +50,29 @@ def companion():
     r = run("--uninstall-extension", EXT) if UN else run("--install-extension", VSIX, "--force")
     if r.returncode: print("VS Code      no se ha podido:", (r.stderr or r.stdout).strip()[-300:], "\n             Ping sigue funcionando con enlaces")
 def launchctl(*a): return subprocess.run(["launchctl", *a], capture_output=True, text=True)
+def opened():
+    """Los Ping abiertos, también a mano. Con argumentos (--demo, --shots) no cuentan: no escuchan a los agentes."""
+    out = subprocess.run(["ps", "-xo", "pid=,args="], capture_output=True, text=True).stdout
+    return [int(l.split(None, 1)[0]) for l in out.splitlines() if l.rstrip().endswith("/Ping.app/Contents/MacOS/Ping")]
+def close():
+    """launchd solo cierra el que abrió él; si queda otro, el nuevo se cerraría al verlo y seguiría la versión vieja."""
+    launchctl("bootout", f"{me}/{LABEL}")
+    for sig in (signal.SIGTERM, signal.SIGKILL):
+        for p in opened():
+            try: os.kill(p, sig)
+            except ProcessLookupError: pass
+        end = time.time() + 5
+        while opened() and time.time() < end: time.sleep(.1)
+        if not opened(): return
+    sys.exit("No se ha podido cerrar Ping: ciérralo y repite.")
+def running():
+    r = launchctl("print", f"{me}/{LABEL}"); return "state = running" in r.stdout
 if not UN and not all(map(os.path.exists, (f"{ROOT}/dist/Ping.app", VSIX))): sys.exit("Falta dist/: ejecuta antes scripts/build.sh")
 me = f"gui/{os.getuid()}"
 if UN:   # primero los hooks, luego la app
     merge(f"{H}/.claude/settings.json", CLAUDE); merge(f"{H}/.codex/hooks.json", CODEX)
 if not DRY:
-    if not NOL: launchctl("bootout", f"{me}/{LABEL}"); time.sleep(.5)
+    if not NOL: close(); time.sleep(.5)
     if os.path.exists(APP): shutil.rmtree(APP)
     if UN:
         for p in (AGENT, BIN):
@@ -70,6 +87,7 @@ if not DRY:
 if not UN:
     merge(f"{H}/.claude/settings.json", CLAUDE); merge(f"{H}/.codex/hooks.json", CODEX)
     if not DRY and not NOL:
-        r = launchctl("bootstrap", me, AGENT); print("arranque     " + ("correcto" if r.returncode == 0 else r.stderr.strip()))
+        r = launchctl("bootstrap", me, AGENT); time.sleep(1)   # si se cierra nada más abrirse, que se note
+        print("arranque     " + (r.stderr.strip() if r.returncode else "correcto" if running() else "Ping se ha cerrado al abrirse: ábrelo a mano"))
 companion()
 print("Simulacro: no se ha cambiado nada." if DRY else "Ping desinstalado." if UN else "Ping instalado.")
