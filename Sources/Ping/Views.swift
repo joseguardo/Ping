@@ -200,6 +200,15 @@ struct Mini: View {
     }
 }
 
+/// Sesiones que te esperan, delante del nombre: el mismo número que el ▲ de `Mini`.
+struct Pending: View {
+    @ObservedObject var s: Store
+    var body: some View {
+        let n = s.count(.wait), t = T("Sesiones que te esperan: %@", n)
+        Text("(\(n))").fontWeight(.medium).monospacedDigit().foregroundStyle(n > 0 ? Color.accent : .dim).fixedSize().help(t).accessibilityLabel(t)
+    }
+}
+
 struct Tools: View {
     @ObservedObject var s: Store
     var body: some View {
@@ -220,7 +229,7 @@ struct Panel: View {
         let ps = s.projects
         if s.vertical {
             VStack(spacing: 0) {
-                HStack { Text("Ping").fontWeight(.medium); Spacer(); HStack(spacing: 0) { Gear(s: s); Power(s: s) }.padding(.trailing, -4); Tools(s: s) }.padding(.horizontal, 12).frame(height: 30)
+                HStack { name; Spacer(); HStack(spacing: 0) { Gear(s: s); Power(s: s) }.padding(.trailing, -4); Tools(s: s) }.padding(.horizontal, 12).frame(height: 30)
                 if ps.isEmpty { HLine(); empty.frame(height: 60) }
                 Fit(max: 480) { VStack(spacing: 0) { ForEach(ps) { p in
                     HLine(); header(p); HLine().opacity(0.5)
@@ -238,7 +247,7 @@ struct Panel: View {
         } else {
             let w = ps.reduce(CGFloat(0)) { $0 + CGFloat(max(1, $1.sessions.count)) * 175 + 1 }
             HStack(spacing: 0) {
-                VStack(alignment: .leading) { HStack { Text("Ping").fontWeight(.medium); Spacer(); HStack(spacing: 0) { Gear(s: s); Power(s: s) }.padding(.vertical, -4).padding(.trailing, -6) }; Spacer(); Tools(s: s).padding(.leading, -6) }.padding(.horizontal, 12).padding(.vertical, 10).frame(width: 122, alignment: .leading)
+                VStack(alignment: .leading) { HStack { name; Spacer(); HStack(spacing: 0) { Gear(s: s); Power(s: s) }.padding(.vertical, -4).padding(.trailing, -6) }; Spacer(); Tools(s: s).padding(.leading, -6) }.padding(.horizontal, 12).padding(.vertical, 10).frame(width: 144, alignment: .leading)
                 if ps.isEmpty { VLine(); empty.frame(width: 260) }
                 ScrollView(.horizontal, showsIndicators: false) { LazyHStack(spacing: 0) { ForEach(ps) { p in
                     VLine()
@@ -260,6 +269,7 @@ struct Panel: View {
             }.font(ui(13)).frame(height: 112)
         }
     }
+    var name: some View { HStack(spacing: 5) { Pending(s: s); Text("Ping").fontWeight(.medium).fixedSize() } }
     var empty: some View { Text(T("Ningún agente abierto")).foregroundStyle(Color.dim).frame(maxWidth: .infinity) }
     func header(_ p: Project) -> some View {
         let live = ts.all.contains { k, _ in k == p.id || Place.project(k) == p.id }
@@ -445,7 +455,7 @@ struct Detail: View {
     var body: some View {
         if s.vertical {
             VStack(spacing: 0) {
-                HStack(spacing: 12) { Text(x.title).fontWeight(.medium).foregroundStyle(Color.strong).lineLimit(1); Spacer(minLength: 0); link(T("ir allí")) { s.open(x.id) }; ThemeButton(s: s).padding(.horizontal, -6); SizeButton(s: s).padding(.horizontal, -6); link(T("volver")) { s.back() } }.padding(.horizontal, 12).frame(height: 30)
+                HStack(spacing: 12) { HStack(spacing: 5) { Pending(s: s); Text(x.title).fontWeight(.medium).foregroundStyle(Color.strong).lineLimit(1) }; Spacer(minLength: 0); link(T("ir allí")) { s.open(x.id) }; ThemeButton(s: s).padding(.horizontal, -6); SizeButton(s: s).padding(.horizontal, -6); link(T("volver")) { s.back() } }.padding(.horizontal, 12).frame(height: 30)
                 HLine(); Facts([(T("agente"), x.agent.label), (T("repo"), x.repo), (T("estado"), x.st.word)]); HLine(); Tree(x: x)
                 Fit(max: s.big ? s.tall(minus: term + 170) : 260) { MarkdownView(last, cwd: x.cwd).padding(12) }.background(GridBG())
                 if let n = x.notice { Text(n).foregroundStyle(Color.accent).padding(.horizontal, 12).padding(.bottom, 8).frame(maxWidth: .infinity, alignment: .leading) }
@@ -458,7 +468,7 @@ struct Detail: View {
                 VStack(alignment: .leading) { link("< " + T("volver"), .fg) { s.back() }; Spacer(); HStack(spacing: 6) { link(T("ir allí")) { s.open(x.id) }; ThemeButton(s: s).padding(.vertical, -4) }; Clock(since: x.since) }.padding(.horizontal, 12).padding(.vertical, 10).frame(width: 92, alignment: .leading)
                 VLine()
                 VStack(alignment: .leading, spacing: 6) {
-                    HStack { Text(x.notice ?? x.title).foregroundStyle(x.notice == nil ? Color.dim : .accent).lineLimit(1); Spacer(minLength: 0); SizeButton(s: s).padding(.vertical, -4).padding(.trailing, -6) }
+                    HStack(spacing: 5) { Pending(s: s); Text(x.notice ?? x.title).foregroundStyle(x.notice == nil ? Color.dim : .accent).lineLimit(1); Spacer(minLength: 0); SizeButton(s: s).padding(.vertical, -4).padding(.trailing, -6) }
                     if x.tree != nil { TreeText(x: x) }
                     ScrollView { MarkdownView(last, cwd: x.cwd).onGeometryChange(for: CGFloat.self) { $0.size.height } action: { h = $0 } }
                 }.padding(.horizontal, 14).padding(.vertical, 10).frame(width: s.big ? 640 : 360).background(GridBG())

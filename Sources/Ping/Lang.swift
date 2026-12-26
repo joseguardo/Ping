@@ -28,6 +28,7 @@ private let english: [String: String] = [
     "te espera": "needs you", "error": "error", "terminado": "finished", "trabajando": "working", "en reposo": "idle",
     "FIN": "END", "ERR": "ERR",
     "Ping: %@ trabajando, %@ te esperan, %@ terminados": "Ping: %@ working, %@ waiting for you, %@ finished",
+    "Sesiones que te esperan: %@": "Sessions waiting for you: %@",
     "sin carpeta": "no folder",
     "principal": "primary",
     // Menú y panel
