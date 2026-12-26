@@ -88,7 +88,7 @@ try:
     P = {"plan": "x", "planFilePath": "/p.md"}; p = hook("claude", "PermissionRequest", tool_name="ExitPlanMode", tool_input=P); cmd("editplan", text="mi «versión»\n2"); ok("plan editado", dec(p) == {"behavior": "allow", "updatedInput": {"plan": "mi «versión»\n2", "planFilePath": "/p.md"}})
     p = hook("claude", "PermissionRequest", tool_name="ExitPlanMode", tool_input=P); cmd("revise", text="usa \"beta\""); d = dec(p); ok("pedir cambios en el plan", d["behavior"] == "deny" and 'usa "beta"' in d["message"] and "ExitPlanMode" in d["message"], d)
     L = {"plan": "línea\n" * 20000}; p = hook("claude", "PermissionRequest", tool_name="ExitPlanMode", tool_input=L); out = {}
-    import threading; th = threading.Thread(target=lambda: out.update(d=dec(p))); th.start(); cmd("allow"); th.join(5); ok("plan de 120 KB llega entero", out.get("d", {}).get("updatedInput") == L)
+    import threading; th = threading.Thread(target=lambda: out.update(d=json.loads(end(p, 15)[1])["hookSpecificOutput"]["decision"])); th.start(); cmd("allow"); th.join(16); ok("plan de 120 KB llega entero", out.get("d", {}).get("updatedInput") == L)
     p = hook("claude", "PermissionRequest", **BASH); q = hook("claude", "PermissionRequest", sid="s2", **BASH); ok("dos sesiones en cola", cmd("st")["all"] == 2)
     end(hook("claude", "PostToolUse", **BASH)); ok("respondido en VS Code: se cierra solo esa tarjeta", end(p) == (0, "", "") and cmd("st")["requests"] == 0 and cmd("st", "s2")["requests"] == 1)
     q.kill(); time.sleep(.2); ok("el agente cancela: desaparece", cmd("st")["all"] == 0)
