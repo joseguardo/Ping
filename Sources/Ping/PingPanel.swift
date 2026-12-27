@@ -76,9 +76,16 @@ final class PingPanel: NSPanel {
         case .leftMouseUp:
             press = nil
             if dragging { dragging = false; dropped(); return }
+        case .keyDown: if newline(e) { return }
         default: break
         }
         super.sendEvent(e)
+    }
+    /// Mayús+Intro: salto de línea donde está el cursor. Intro solo sigue enviando.
+    private func newline(_ e: NSEvent) -> Bool {
+        guard e.keyCode == 36 || e.keyCode == 76, e.modifierFlags.intersection([.shift, .control, .option, .command]) == .shift,
+              let t = firstResponder as? NSTextView, !t.hasMarkedText() else { return false }
+        t.insertNewlineIgnoringFieldEditor(nil); t.scrollRangeToVisible(t.selectedRange()); return true
     }
     /// Copiar y pegar funcionan aunque Ping no sea la app activa.
     override func performKeyEquivalent(with e: NSEvent) -> Bool {

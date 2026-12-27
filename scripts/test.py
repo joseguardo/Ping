@@ -118,6 +118,8 @@ try:
     ok("idioma: los avisos salen en el elegido", x["lang"] == "en" and y["notice"].startswith("Queued") and "En cola" in z["notice"], (x, y, z)); end(hook("claude", "Stop")); end(hook("claude", "Stop"))
     r = end(hook("claude", "Stop")); ok("se entrega al terminar", r[0] == 2 and r[2].endswith("luego") and cmd("st")["st"] == "run", r)
     w = hook("claude", "Stop"); cmd("send", text="mira", files=["/tmp/a b.png", "/x.pdf"]); r = end(w); ok("adjuntos por ruta", r[2].endswith("mira\n\nArchivos adjuntos (ábrelos antes de responder):\n- /tmp/a b.png\n- /x.pdf"), r)
+    w = hook("claude", "Stop"); cmd("ui", mode="panel", select="s1"); time.sleep(.5); x = cmd("keys", text="a⇧b"); time.sleep(.2); ok("Mayús+Intro: salto de línea, sin enviar", x["text"] == "a\nb" and w.poll() is None, x)
+    cmd("keys", text="\n"); r = end(w); ok("Intro: envía el texto con su salto de línea", r[0] == 2 and r[2].endswith("a\nb"), r); cmd("ui")
     w = hook("claude", "Stop"); end(hook("claude", "UserPromptSubmit", prompt="y")); ok("escribir en la sesión libera la espera", end(w) == (0, "", ""))
     w = hook("claude", "Stop"); end(hook("claude", "SessionEnd")); ok("cerrar sesión la quita", end(w) == (0, "", "") and cmd("st")["st"] == "none")
     open(H + "/codex/session_index.jsonl", "w").write('{"id":"c1","thread_name":"Mi hilo"}\n')

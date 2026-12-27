@@ -1,3 +1,4 @@
+import AppKit
 import Foundation
 import PingCore
 
@@ -94,6 +95,15 @@ import PingCore
         case "open": s.project = nil; if let p = s.sessions[id]?.pid, s.terms.owner(p) != nil { s.open(id) }; return c.reply(Reply(stdout: Wire.text(["project": s.project ?? ""])))
         case "answer": if let r { s.resolve(r, r.answer(m["answers"] as? [String: String] ?? [:])) }
         case "send": s.send(m["text"] as? String ?? "", to: id, files: (m["files"] as? [String] ?? []).map { URL(fileURLWithPath: $0) })
+        case "keys":   // teclas de verdad en el campo del prompt: «\n» es Intro y «⇧» es Mayús+Intro
+            func field(_ v: NSView?) -> NSTextField? { guard let v else { return nil }; if let f = v as? NSTextField, f.isEditable { return f }; return v.subviews.lazy.compactMap(field).first }
+            guard let w = s.panel, let f = field(w.contentView) else { return c.reply(Reply(stdout: Wire.text(["text": "sin campo"]))) }
+            if f.currentEditor() == nil { w.makeFirstResponder(f) }
+            for k in m["text"] as? String ?? "" {
+                let shift = k == "⇧", enter = shift || k == "\n", t: String = enter ? "\r" : String(k), mods: NSEvent.ModifierFlags = shift ? [.shift] : []
+                if let e = NSEvent.keyEvent(with: .keyDown, location: .zero, modifierFlags: mods, timestamp: ProcessInfo.processInfo.systemUptime, windowNumber: w.windowNumber, context: nil, characters: t, charactersIgnoringModifiers: t, isARepeat: false, keyCode: enter ? 36 : 0) { w.sendEvent(e) }
+            }
+            return c.reply(Reply(stdout: Wire.text(["text": f.currentEditor()?.string ?? f.stringValue])))
         case "sync": s.sync()
         case "config":
             var good = true
