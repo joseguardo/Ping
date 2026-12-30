@@ -32,11 +32,12 @@ let args = CommandLine.arguments, env = ProcessInfo.processInfo.environment
             if Jump.testing { Jump.log.append("teclado:" + id) } else { panel?.makeKey() }
         }.store(in: &bag)
         store.$mode.removeDuplicates().sink { [panel] m in if m == .min, panel?.isKeyWindow == true { panel?.orderOut(nil); panel?.orderFrontRegardless() } }.store(in: &bag)
+        if !Jump.testing { HotKey.shared.start(store) }
     }
 
     /// Abrir Ping estando ya abierto, p. ej. desde el Launchpad: enseña el panel, o lo que esté esperando respuesta.
     func applicationShouldHandleReopen(_ a: NSApplication, hasVisibleWindows: Bool) -> Bool {
-        store.mode = store.requests.isEmpty ? .panel : .card; panel.orderFrontRegardless(); return false
+        store.show(); panel.orderFrontRegardless(); return false
     }
 
     /// Capturas de cada estado para revisar el diseño: `Ping --shots carpeta`

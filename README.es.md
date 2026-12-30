@@ -21,6 +21,8 @@ Los dos colores son el fondo y el acento: hay combinaciones listas y puedes eleg
 
 Cuando una sesión termina y Ping está minimizado, su hilo se abre solo, sin coger el teclado. «Volver» lo cierra y deja la pastilla. Si ya tienes algo abierto no lo cambia: la sesión queda en FIN. Un permiso pasa por delante, salvo que estés escribiendo.
 
+⌃⌥P minimiza o abre Ping desde cualquier app, sin perder lo que tengas a medio escribir. Tras minimizarlo así, solo lo abren los permisos, preguntas y planes: las sesiones que terminan se quedan en FIN. El atajo se cambia o se quita en la configuración.
+
 Dentro de una sesión: el clip adjunta archivos (también se pueden arrastrar), la cámara captura la pantalla y `>_` abre una terminal en la misma carpeta que la sesión. Las terminales siguen vivas al ocultarlas, no al salir de Ping.
 
 Planes de Claude: aprobar, editar el texto y aprobar tu versión, o pedir cambios con un comentario. `+` en un proyecto abre una sesión nueva de Claude en VS Code, con el cursor listo para escribir; el `+` general deja elegir carpeta. Con ⌥ sale el formulario, para escribir el prompt en Ping (allí queda a falta de Intro), adjuntar archivos o elegir el modo. VS Code no deja elegirlo desde fuera: si no es el que usa de serie (`claudeCode.initialPermissionMode`), o si no hay VS Code, se abre en una terminal de Ping: esas sesiones se cierran al salir de Ping y se retoman con `claude --resume`. Las flechas en diagonal amplían la zona de lectura. Si la sesión de VS Code no aparece en 30 s, Ping avisa.

@@ -17,6 +17,10 @@ private let english: [String: String] = [
     // Configuración
     "Configuración": "Settings",
     "Idioma": "Language",
+    "Atajo para minimizar o abrir Ping": "Shortcut to minimise or open Ping", "Atajo para minimizar o abrir: %@": "Shortcut to minimise or open: %@",
+    "Pulsa las teclas, o Esc para cancelar": "Press the keys, or Esc to cancel", "Sin atajo": "No shortcut", "Cambiar el atajo": "Change the shortcut", "quitar": "remove",
+    "Usa ⌃ o ⌘ junto a otra tecla modificadora, o una tecla F": "Use ⌃ or ⌘ with another modifier key, or an F key",
+    "macOS no deja usar %@: elige otro atajo": "macOS won't allow %@: choose another shortcut",
     "Sonido cuando te necesitan": "Sound when you're needed",
     "Ninguno": "None",
     "Colores del modo oscuro": "Dark mode colours", "Colores del modo claro": "Light mode colours",

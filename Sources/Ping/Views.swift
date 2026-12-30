@@ -197,7 +197,7 @@ struct Mini: View {
         let st: St = run > 0 && done + err == 0 || wait > 0 && run > 0 ? .run : done > 0 ? .done : err > 0 ? .error : .idle
         let l = v ? AnyLayout(VStackLayout(spacing: 0)) : AnyLayout(HStackLayout(spacing: 0))
         let a = v ? AnyLayout(VStackLayout(spacing: 7)) : AnyLayout(HStackLayout(spacing: 6))
-        Button { s.mode = s.requests.isEmpty ? .panel : .card } label: {
+        Button { s.show() } label: {
             l {
                 a { Segments(st, 4, vertical: v).frame(width: v ? 16 : 22, height: v ? 18 : 10); Text(String(format: "%02d", run)) }
                     .foregroundStyle(run > 0 ? Color.fg : .dim).frame(width: v ? 40 : 56, height: v ? 52 : 28)
@@ -232,7 +232,7 @@ struct Tools: View {
             Hover { s.vertical.toggle() } c: {
                 Rectangle().strokeBorder(Color.dim).frame(width: s.vertical ? 12 : 6, height: s.vertical ? 6 : 12).frame(width: 24, height: 22)
             }.help(s.vertical ? T("Poner en horizontal") : T("Poner en vertical"))
-            Hover { s.collapse() } c: { Text(T("ocultar")).foregroundStyle(Color.dim).frame(height: 22) }
+            Hover { s.collapse() } c: { Text(T("ocultar")).foregroundStyle(Color.dim).frame(height: 22) }.help(s.shortcut.map { T("Atajo para minimizar o abrir: %@", $0.name) } ?? "")
         }
     }
 }
@@ -327,7 +327,7 @@ struct NewSession: View {
             HStack { Text(T("Nueva sesión")).fontWeight(.medium).foregroundStyle(Color.strong); Spacer(); Hover { s.creating = nil } c: { Text(T("volver")).foregroundStyle(Color.dim).frame(height: 22) } }.padding(.horizontal, 12).frame(height: 30)
             HLine(); Facts([(T("agente"), "Claude"), (T("carpeta"), (cwd as NSString).lastPathComponent)]).help(cwd); HLine()
             if s.opening != nil { Text(T("Abriendo VS Code…")).foregroundStyle(Color.dim).padding(.horizontal, 12).padding(.vertical, 11).frame(maxWidth: .infinity, alignment: .leading) }
-            else { Input(placeholder: T("Primer prompt"), focus: true, fill: false, attach: (s, cwd, { s.note = $0 })) { go($0, $1) } }
+            else { Input(placeholder: T("Primer prompt"), focus: true, fill: false, attach: (s, cwd, { s.note = $0 }), keep: (s, "+" + cwd)) { go($0, $1) } }
             Text(!s.fits(plan: plan, free: free) ? (Jump.installed ? T("En una terminal de Ping: VS Code no deja elegir el modo desde fuera") : T("En una terminal de Ping")) : T("En VS Code: el prompt queda escrito, pulsa Intro allí"))
                 .foregroundStyle(Color.dim).padding(.horizontal, 12).padding(.bottom, 8).frame(maxWidth: .infinity, alignment: .leading)
             if let note = s.note { Text(note).foregroundStyle(Color.accent).padding(.horizontal, 12).padding(.bottom, 8).frame(maxWidth: .infinity, alignment: .leading) }
@@ -339,7 +339,7 @@ struct NewSession: View {
             HLine(); Btn(s.retry != nil ? T("Reintentar") : T("Abrir sin prompt")) { if let r = s.retry { r() } else { go("", []) } }.frame(height: 34)
         }.font(ui(13)).frame(width: s.vertical ? 340 : 460)
     }
-    func go(_ t: String, _ f: [URL]) { s.start(t, in: cwd, plan: plan, free: free, files: f) }
+    func go(_ t: String, _ f: [URL]) { s.unsent["+" + cwd] = nil; s.start(t, in: cwd, plan: plan, free: free, files: f) }
 }
 struct Check: View {
     let t: String, on: Bool, pair: Pair?, act: () -> Void
@@ -358,16 +358,28 @@ struct Power: View {
     @ObservedObject var s: Store
     var body: some View { IconButton(icon: "power", name: T("Salir de Ping: deja de escuchar a los agentes"), size: 12, tint: .dim) { s.terms.quit() } }
 }
-/// Idioma de Ping, sus dos colores y sonido del aviso. Cada sonido suena al elegirlo.
+/// Idioma de Ping, atajo, sus dos colores y sonido del aviso. Cada sonido suena al elegirlo.
 struct Config: View {
     @ObservedObject var s: Store
     @State private var bad: String?   // archivo que no se pudo usar
+    @ObservedObject private var keys = HotKey.shared
+    init(s: Store) { self.s = s }
     var body: some View {
         let n = s.vertical ? 3 : 5, all: [String?] = [nil] + Store.tones
         VStack(spacing: 0) {
             HStack { Text(T("Configuración")).fontWeight(.medium).foregroundStyle(Color.strong); Spacer(); Hover { s.settings = false } c: { Text(T("volver")).foregroundStyle(Color.dim).frame(height: 22) } }.padding(.horizontal, 12).frame(height: 30)
             title(T("Idioma"))
             HStack(spacing: 0) { ForEach(Lang.allCases, id: \.self) { l in if l != Lang.allCases.first { VLine() }; Check(l.name, s.lang == l) { s.lang = l } } }.frame(height: 32)
+            title(T("Atajo para minimizar o abrir Ping"))
+            HStack(spacing: 0) {
+                Hover { keys.record(s) } c: {
+                    Text(keys.recording ? T("Pulsa las teclas, o Esc para cancelar") : s.shortcut?.name ?? T("Sin atajo")).foregroundStyle(keys.recording ? Color.accent : s.shortcut == nil ? .dim : .fg).lineLimit(1)
+                        .padding(.horizontal, 12).frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .leading)
+                }.help(T("Cambiar el atajo"))
+                if s.shortcut != nil { VLine(); small(T("quitar")) { set(nil) } }
+                if s.shortcut != .standard { VLine(); small(T("restablecer")) { set(.standard) } }
+            }.frame(height: 32)
+            if let n = keys.note { Text(n).foregroundStyle(Color.accent).fixedSize(horizontal: false, vertical: true).padding(.horizontal, 12).padding(.bottom, 8).frame(maxWidth: .infinity, alignment: .leading) }
             title(s.light ? T("Colores del modo claro") : T("Colores del modo oscuro"))
             let ps = Pair.presets(light: s.light)
             ForEach(Array(stride(from: 0, to: ps.count, by: n)), id: \.self) { i in
@@ -399,8 +411,10 @@ struct Config: View {
                 } else { Check(T("Elegir archivo…"), false, pick) }
             }.frame(height: 32)
             if let bad { Text(T("No se puede usar «%@»: macOS no lo reproduce o no se pudo copiar", bad)).foregroundStyle(Color.accent).fixedSize(horizontal: false, vertical: true).padding(.horizontal, 12).padding(.bottom, 8).frame(maxWidth: .infinity, alignment: .leading) }
-        }.font(ui(13)).frame(width: s.vertical ? 340 : 560)
+        }.font(ui(13)).frame(width: s.vertical ? 340 : 560).onDisappear { keys.stop() }
     }
+    func set(_ k: Shortcut?) { keys.stop(); s.shortcut = k; keys.apply() }
+    func small(_ t: String, _ act: @escaping () -> Void) -> some View { Hover(act: act) { Text(t).foregroundStyle(Color.dim).padding(.horizontal, 12).frame(maxHeight: .infinity) } }
     /// Uno de los dos colores: al pulsarlo se abre el selector de macOS.
     func well(_ t: String, _ part: WritableKeyPath<Pair, UInt32>) -> some View {
         Hover { Picker.shared.open(s, part) } c: { HStack(spacing: 8) { Swatch(colors: [s.pair[keyPath: part]]); Text(t).lineLimit(1) }.padding(.horizontal, 12).frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .leading) }
@@ -423,16 +437,16 @@ struct SizeButton: View {
 }
 
 struct Field: View {
-    let placeholder: String, focus: Bool, fill: Bool, send: (String) -> Void
-    var body: some View { Input(placeholder: placeholder, focus: focus, fill: fill, attach: nil) { t, _ in send(t) } }
+    let placeholder: String, focus: Bool, fill: Bool, keep: (s: Store, key: String), send: (String) -> Void
+    var body: some View { Input(placeholder: placeholder, focus: focus, fill: fill, attach: nil, keep: keep) { t, _ in send(t) } }
 }
 /// Campo del prompt con adjuntos. `attach` es la sesión a la que van.
 struct Prompter: View {
     @ObservedObject var s: Store; let x: Session, fill: Bool
-    var body: some View { Input(placeholder: T("Escribe un prompt"), focus: s.popped != x.id, fill: fill, attach: (s, x.cwd, { s.sessions[x.id]?.notice = $0 })) { t, f in s.send(t, to: x.id, files: f) } }
+    var body: some View { Input(placeholder: T("Escribe un prompt"), focus: s.popped != x.id, fill: fill, attach: (s, x.cwd, { s.sessions[x.id]?.notice = $0 }), keep: (s, x.id)) { t, f in s.send(t, to: x.id, files: f) } }
 }
 struct Input: View {
-    let placeholder: String, focus: Bool, fill: Bool, attach: (s: Store, cwd: String, note: (String) -> Void)?, send: (String, [URL]) -> Void
+    let placeholder: String, focus: Bool, fill: Bool, attach: (s: Store, cwd: String, note: (String) -> Void)?, keep: (s: Store, key: String), send: (String, [URL]) -> Void
     @State private var t = ""
     @State private var files: [URL] = []
     @State private var drop = false
@@ -467,13 +481,15 @@ struct Input: View {
                 for p in ps { _ = p.loadObject(ofClass: URL.self) { u, _ in if let u { DispatchQueue.main.async { add([u]) } } } }
                 return true
             }
-            .onAppear { if let a = attach { files = a.s.demoFiles }; if focus { DispatchQueue.main.async { on = true } } }
+            .onAppear { if let u = keep.s.unsent[keep.key] { t = u.text; files = u.files } else if let a = attach { files = a.s.demoFiles }; if focus { DispatchQueue.main.async { on = true } } }
+            .onChange(of: t) { save() }.onChange(of: files) { save() }
     }
+    func save() { keep.s.unsent[keep.key] = t.isEmpty && files.isEmpty ? nil : (t, files) }
     func add(_ u: [URL]) { for x in u where !files.contains(x) { files.append(x) } }
     func go() {
         let v = t, f = files
         guard !f.isEmpty || !v.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty else { return }
-        t = ""; files = []; send(v, f)
+        t = ""; files = []; save(); send(v, f)
     }
 }
 
@@ -600,7 +616,7 @@ struct Card: View {
                 VStack(spacing: 0) {
                     ForEach(Array(q.options.enumerated()), id: \.offset) { i, o in option(i, o, q).frame(minHeight: 35); HLine() }
                     if q.multi { Btn(T("Enviar"), accent: true) { submit(q) }.frame(height: 35); HLine() }
-                    Field(placeholder: T("Otra respuesta"), focus: false, fill: false) { next(q, $0) }
+                    Field(placeholder: T("Otra respuesta"), focus: false, fill: false, keep: (s, r.id.uuidString + q.text)) { next(q, $0) }
                 }
             } else if r.kind == .plan { planActions } else { HStack(spacing: 0) { actions }.frame(height: 36); if r.automatic { HLine(); AutoButton(s: s, id: r.session).frame(height: 32) } }
         }.frame(width: s.big ? 640 : 340)
@@ -618,7 +634,7 @@ struct Card: View {
             VLine()
             if let q {
                 ForEach(Array(q.options.enumerated()), id: \.offset) { i, o in option(i, o, q).frame(width: 118); VLine() }
-                VStack(spacing: 0) { Field(placeholder: T("Otra"), focus: false, fill: false) { next(q, $0) }; if q.multi { Spacer(minLength: 0); HLine(); Btn(T("Enviar"), accent: true) { submit(q) }.frame(height: 34) } }.frame(width: 118)
+                VStack(spacing: 0) { Field(placeholder: T("Otra"), focus: false, fill: false, keep: (s, r.id.uuidString + q.text)) { next(q, $0) }; if q.multi { Spacer(minLength: 0); HLine(); Btn(T("Enviar"), accent: true) { submit(q) }.frame(height: 34) } }.frame(width: 118)
             } else if r.kind == .plan { planActions.frame(width: 236)
             } else {
                 VStack(spacing: 0) {
@@ -640,7 +656,7 @@ struct Card: View {
             }.frame(height: h)
         } else if asking {
             VStack(spacing: 0) {
-                Field(placeholder: T("Qué hay que cambiar"), focus: true, fill: !s.vertical) { s.resolve(r, r.revise($0)) }
+                Field(placeholder: T("Qué hay que cambiar"), focus: true, fill: !s.vertical, keep: (s, r.id.uuidString)) { s.resolve(r, r.revise($0)) }
                 HLine(); Btn(T("Cancelar")) { asking = false }.frame(height: 32)
             }
         } else {

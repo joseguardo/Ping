@@ -33,18 +33,22 @@ struct Project: Identifiable { let id: String, name: String, sessions: [Session]
     enum Mode { case min, card, panel }
     @Published var sessions: [String: Session] = [:]
     @Published var requests: [Request] = []
-    @Published var mode = Mode.min { didSet { if mode != .panel { Picker.shared.close() } } }
+    @Published var mode = Mode.min { didSet { if mode != .panel { Picker.shared.close() } else { quiet = false } } }
     @Published var selected: String? {
         didSet { if popped != nil, selected != popped { popped = nil; if selected == nil, mode == .panel { mode = .min } } }
     }
     /// Sesión cuyo hilo se ha abierto solo al terminar. Al cerrarlo se vuelve a la pastilla, no a la lista.
     var popped: String?
+    /// Minimizado con el atajo: los permisos salen igual, pero las sesiones que terminan no abren su hilo.
+    private(set) var quiet = false
     @Published var project: String?   // terminal abierta desde la cabecera de un proyecto
     @Published var creating: String? { didSet { note = nil; retry = nil } }  // carpeta de la sesión que se está creando
     @Published var opening: String?   // carpeta que VS Code está abriendo para una sesión nueva
     @Published var note: String?      // aviso del formulario de sesión nueva
     var retry: (() -> Void)?
     var drafts: [UUID: String] = [:]  // planes a medio editar: sobreviven a minimizar la tarjeta
+    /// Lo escrito y adjuntado sin enviar en cada campo: sobrevive a minimizar.
+    var unsent: [String: (text: String, files: [URL])] = [:]
     let terms = Terminals(), editors = Editors()
     /// Zona de lectura ampliada.
     @Published var big = UserDefaults.standard.bool(forKey: "big") { didSet { UserDefaults.standard.set(big, forKey: "big") } }
@@ -59,6 +63,12 @@ struct Project: Identifiable { let id: String, name: String, sessions: [Session]
     /// Sonido de macOS, o `own` para el archivo del usuario.
     @Published var tone = (Lang.testing ? nil : UserDefaults.standard.string(forKey: "tone")) ?? "Tink" { didSet { Self.save(tone, "tone") } }
     @Published private(set) var file = Store.stored()
+    /// Atajo que minimiza o abre Ping desde cualquier app. Nil: sin atajo, que se guarda como texto vacío.
+    @Published var shortcut = Store.keys() { didSet { Self.save(shortcut?.text ?? "", "shortcut") } }
+    private static func keys() -> Shortcut? {
+        guard !Lang.testing, let t = UserDefaults.standard.string(forKey: "shortcut") else { return .standard }
+        return t.isEmpty ? nil : Shortcut(t) ?? .standard
+    }
     private(set) var playing: NSSound?
     static let own = "/", soundDir = Paths.home + "/sound"
     static let tones = ((try? FileManager.default.contentsOfDirectory(atPath: "/System/Library/Sounds")) ?? []).filter { $0.hasSuffix(".aiff") }.map { ($0 as NSString).deletingPathExtension }.sorted()
@@ -204,7 +214,7 @@ struct Project: Identifiable { let id: String, name: String, sessions: [Session]
     }
     /// Si la sesión acaba de terminar y Ping está minimizado, abre su hilo. `reload`: no lo contó un hook, así que el mensaje se lee del disco.
     private func ended(_ id: String, _ was: St?, reload: Bool = false) {
-        guard let s = sessions[id], s.st == .done, was != .done, mode == .min, creating == nil, !settings else { return }
+        guard let s = sessions[id], s.st == .done, was != .done, mode == .min, !quiet, creating == nil, !settings else { return }
         if reload, s.agent == .claude, let l = Transcript.last(id) { sessions[id]?.last = l }
         popped = id; selected = id; mode = .panel
     }
@@ -225,7 +235,7 @@ struct Project: Identifiable { let id: String, name: String, sessions: [Session]
     /// Las de un subagente en segundo plano siguen vivas aunque la sesión principal avance; si se cancelan, su hook se cierra.
     private func clear(_ id: String, all: Bool = false) { for r in requests where r.session == id && (all || !r.sub) { finish(r.id, .none) } }
     private func drop(_ id: String) {
-        clear(id, all: true); release(id); waitAt[id] = nil; typed[id] = nil
+        clear(id, all: true); release(id); waitAt[id] = nil; typed[id] = nil; unsent[id] = nil
         if let c = sessions.removeValue(forKey: id)?.cwd, !sessions.values.contains(where: { $0.cwd == c }), project != c { terms.tidy(c) }
         if selected == id { selected = nil }
     }
@@ -238,6 +248,7 @@ struct Project: Identifiable { let id: String, name: String, sessions: [Session]
     private func finish(_ rid: UUID, _ r: Reply) {
         calls.removeValue(forKey: rid)?.reply(r)
         requests.removeAll { $0.id == rid }; drafts[rid] = nil; asked[rid] = nil
+        for k in unsent.keys where k.hasPrefix(rid.uuidString) { unsent[k] = nil }
         if mode == .card, requests.isEmpty { mode = .min }
     }
 
@@ -275,6 +286,14 @@ struct Project: Identifiable { let id: String, name: String, sessions: [Session]
         if bump(id) { return }
         selected = id
         if sessions[id]?.last == nil, sessions[id]?.agent == .claude, !demo { sessions[id]?.last = Transcript.last(id) }
+    }
+    /// Enseña lo que espera respuesta o, si no hay nada, el panel como se dejó.
+    func show() { quiet = false; mode = requests.isEmpty ? .panel : .card }
+    /// El atajo. Al minimizar no se cierra nada ni se da nada por visto, a diferencia de `collapse`.
+    func toggle() {
+        if mode != .min { mode = .min; quiet = true; return }
+        show()
+        if mode == .panel, popped == nil, !settings, selected ?? creating ?? project != nil { panel?.makeKey() }   // hay dónde escribir
     }
     func collapse() { back(); for (k, s) in sessions where s.st == .done || s.st == .error { sessions[k]?.st = .idle }; project = nil; creating = nil; settings = false; mode = .min }
     func back() {
