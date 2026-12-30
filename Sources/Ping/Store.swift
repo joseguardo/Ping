@@ -34,7 +34,11 @@ struct Project: Identifiable { let id: String, name: String, sessions: [Session]
     @Published var sessions: [String: Session] = [:]
     @Published var requests: [Request] = []
     @Published var mode = Mode.min { didSet { if mode != .panel { Picker.shared.close() } } }
-    @Published var selected: String?
+    @Published var selected: String? {
+        didSet { if popped != nil, selected != popped { popped = nil; if selected == nil, mode == .panel { mode = .min } } }
+    }
+    /// Sesión cuyo hilo se ha abierto solo al terminar. Al cerrarlo se vuelve a la pastilla, no a la lista.
+    var popped: String?
     @Published var project: String?   // terminal abierta desde la cabecera de un proyecto
     @Published var creating: String? { didSet { note = nil; retry = nil } }  // carpeta de la sesión que se está creando
     @Published var opening: String?   // carpeta que VS Code está abriendo para una sesión nueva
@@ -130,6 +134,7 @@ struct Project: Identifiable { let id: String, name: String, sessions: [Session]
         guard let agent = (m["agent"] as? String).flatMap(Agent.init), let e = m["event"] as? JSON,
               let id = e["session_id"] as? String, let name = e["hook_event_name"] as? String else { return call.reply(.none) }
         if name == "SessionEnd" { drop(id); return call.reply(.none) }
+        let was = sessions[id]?.st
         var s = sessions[id] ?? Session(id: id, agent: agent)
         if let c = e["cwd"] as? String, s.cwd.isEmpty { s.cwd = c }
         if agent == .codex, s.name.isEmpty { s.name = codexName(id) ?? "" }
@@ -150,6 +155,7 @@ struct Project: Identifiable { let id: String, name: String, sessions: [Session]
         case "UserPromptSubmit":
             if s.name.isEmpty, let p = e["prompt"] as? String, !p.hasPrefix("<") { s.name = String(p.split(separator: "\n").first?.prefix(48) ?? "") }
             clear(id); release(id); set(&s, .run); s.notice = nil; typed[id] = nil
+            if popped == id, !busy { selected = nil }   // sigue en otro sitio
         case "PermissionRequest":
             let r = Request(agent: agent, session: id, event: e)
             if s.auto, r.automatic {   // sin sonido ni tarjeta
@@ -160,6 +166,8 @@ struct Project: Identifiable { let id: String, name: String, sessions: [Session]
             calls[r.id] = call; requests.append(r)
             call.onClose = { [weak self] in self?.gone(r.id) }
             if sound { chime() }
+            // Un hilo que se abrió solo no debe tapar el permiso. Su sesión conserva el FIN.
+            if popped != nil, !busy { selected = nil }
             if mode == .min { mode = .card }
             return
         case "PostToolUse", "PostToolUseFailure":
@@ -181,7 +189,7 @@ struct Project: Identifiable { let id: String, name: String, sessions: [Session]
             }
             set(&s, pending(id) ? .wait : .done); sessions[id] = s
             if agent == .claude { wait(id, call) } else { call.reply(.none) }
-            return
+            ended(id, was); return
         case "StopFailure", "Interrupt":
             clear(id); set(&s, name == "Interrupt" ? .idle : .error); stuck(&s)
             if let m = e["error_details"] as? String ?? e["error"] as? String { s.last = m }
@@ -192,7 +200,16 @@ struct Project: Identifiable { let id: String, name: String, sessions: [Session]
         }
         sessions[id] = s
         call.reply(.none)
+        ended(id, was)
     }
+    /// Si la sesión acaba de terminar y Ping está minimizado, abre su hilo. `reload`: no lo contó un hook, así que el mensaje se lee del disco.
+    private func ended(_ id: String, _ was: St?, reload: Bool = false) {
+        guard let s = sessions[id], s.st == .done, was != .done, mode == .min, creating == nil, !settings else { return }
+        if reload, s.agent == .claude, let l = Transcript.last(id) { sessions[id]?.last = l }
+        popped = id; selected = id; mode = .panel
+    }
+    /// El usuario está escribiendo en Ping.
+    private var busy: Bool { panel?.isKeyWindow == true }
 
     private func set(_ s: inout Session, _ st: St) { if s.st != st { s.st = st; s.since = Date() } }
     private func pending(_ id: String) -> Bool { requests.contains { $0.session == id } }
@@ -216,7 +233,7 @@ struct Project: Identifiable { let id: String, name: String, sessions: [Session]
     private func gone(_ rid: UUID) {
         guard let r = requests.first(where: { $0.id == rid }) else { return }
         finish(rid, .none)
-        if var s = sessions[r.session], s.st == .wait { settle(&s); sessions[r.session] = s }
+        if var s = sessions[r.session], s.st == .wait { settle(&s); sessions[r.session] = s; ended(r.session, .wait) }
     }
     private func finish(_ rid: UUID, _ r: Reply) {
         calls.removeValue(forKey: rid)?.reply(r)
@@ -228,7 +245,7 @@ struct Project: Identifiable { let id: String, name: String, sessions: [Session]
 
     func resolve(_ r: Request, _ reply: Reply) {
         finish(r.id, reply)
-        if var s = sessions[r.session] { settle(&s); sessions[r.session] = s }
+        if var s = sessions[r.session] { let was = s.st; settle(&s); sessions[r.session] = s; ended(r.session, was) }
     }
     /// Aprobar todo en una sesión: también lo que ya estaba esperando.
     func auto(_ id: String, _ on: Bool) {
@@ -374,8 +391,8 @@ struct Project: Identifiable { let id: String, name: String, sessions: [Session]
             s.vscode = (j["entrypoint"] as? String ?? "").contains("vscode")
             follow(j, &s, isNew)
             s.locate()
-            let old = sessions[id]?.cwd
-            if isNew || changed(sessions[id]!, s) { sessions[id] = s }
+            let old = sessions[id]?.cwd, was = sessions[id]?.st
+            if isNew || changed(sessions[id]!, s) { sessions[id] = s; ended(id, was, reload: true) }
             if let old, old != s.cwd, !sessions.values.contains(where: { $0.cwd == old }), project != old { terms.tidy(old) }
         }
         for (id, s) in sessions where s.agent == .claude {
@@ -393,7 +410,8 @@ struct Project: Identifiable { let id: String, name: String, sessions: [Session]
             guard let d = FileManager.default.contents(atPath: dir + "/" + f), let j = Wire.parse(d), let id = j["sessionId"] as? String,
                   var s = sessions[id], s.st == .run || s.st == .wait, let pid = s.pid, j["pid"] as? Int == Int(pid) else { continue }
             follow(j, &s, false)
-            if changed(sessions[id]!, s) { sessions[id] = s }
+            let was = sessions[id]?.st
+            if changed(sessions[id]!, s) { sessions[id] = s; ended(id, was, reload: true) }
         }
     }
     /// Pone la sesión al día con el estado que Claude apunta en su registro.

@@ -429,7 +429,7 @@ struct Field: View {
 /// Campo del prompt con adjuntos. `attach` es la sesión a la que van.
 struct Prompter: View {
     @ObservedObject var s: Store; let x: Session, fill: Bool
-    var body: some View { Input(placeholder: T("Escribe un prompt"), focus: true, fill: fill, attach: (s, x.cwd, { s.sessions[x.id]?.notice = $0 })) { t, f in s.send(t, to: x.id, files: f) } }
+    var body: some View { Input(placeholder: T("Escribe un prompt"), focus: s.popped != x.id, fill: fill, attach: (s, x.cwd, { s.sessions[x.id]?.notice = $0 })) { t, f in s.send(t, to: x.id, files: f) } }
 }
 struct Input: View {
     let placeholder: String, focus: Bool, fill: Bool, attach: (s: Store, cwd: String, note: (String) -> Void)?, send: (String, [URL]) -> Void

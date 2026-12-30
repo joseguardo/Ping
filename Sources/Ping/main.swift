@@ -26,8 +26,11 @@ let args = CommandLine.arguments, env = ProcessInfo.processInfo.environment
         }
         AppIcon.follow()
         panel.place(false); panel.orderFrontRegardless()
-        // Solo toma el teclado cuando el usuario abre una sesión para escribir.
-        store.$selected.removeDuplicates().sink { [panel] id in if id != nil { panel?.makeKey() } }.store(in: &bag)
+        // Solo toma el teclado cuando el usuario abre una sesión para escribir, no cuando se abre sola al terminar.
+        store.$selected.removeDuplicates().sink { [panel, store] id in
+            guard let id, id != store.popped else { return }
+            if Jump.testing { Jump.log.append("teclado:" + id) } else { panel?.makeKey() }
+        }.store(in: &bag)
         store.$mode.removeDuplicates().sink { [panel] m in if m == .min, panel?.isKeyWindow == true { panel?.orderOut(nil); panel?.orderFrontRegardless() } }.store(in: &bag)
     }
 

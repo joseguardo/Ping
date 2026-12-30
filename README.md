@@ -29,6 +29,7 @@ The installer copies the app to `~/Applications`, so you can open it from Launch
 ## What it does
 
 - Shows every session by project, with its worktree and branch.
+- Opens a session's last message when it finishes, if Ping is minimised, without taking your keyboard.
 - Lets you answer permission requests, questions and plans. You can edit a plan before approving it.
 - Opens new Claude sessions, and terminals in the same folder as a session.
 - Attaches files and screenshots.
