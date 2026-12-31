@@ -58,6 +58,7 @@ final class PingPanel: NSPanel {
     override func sendEvent(_ e: NSEvent) {
         switch e.type {
         case .leftMouseDown:
+            store.voice.click()
             let hit = contentView?.hitTest(e.locationInWindow)
             var up = hit; while let v = up, !(v is TerminalView) { up = v.superview }
             if let t = up { makeKey(); makeFirstResponder(t) }   // en la terminal, arrastrar selecciona
@@ -76,7 +77,7 @@ final class PingPanel: NSPanel {
         case .leftMouseUp:
             press = nil
             if dragging { dragging = false; dropped(); return }
-        case .keyDown: if newline(e) { return }
+        case .keyDown: if e.keyCode == 53, store.voice.escape() { return }; if newline(e) { return }
         default: break
         }
         super.sendEvent(e)

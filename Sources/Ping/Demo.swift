@@ -3,7 +3,7 @@ import Foundation
 import PingCore
 
 @MainActor enum Demo {
-    static let scenes = ["idle", "run", "wait", "ask", "plan", "long", "done", "panel", "detail", "empty", "md", "mdplan", "files", "md2", "term", "projterm", "new", "planedit", "auto", "settings", "working"]
+    static let scenes = ["idle", "run", "wait", "ask", "plan", "long", "done", "panel", "detail", "empty", "md", "mdplan", "files", "md2", "term", "projterm", "new", "planedit", "auto", "settings", "working", "voice", "count"]
     static func load(_ s: Store, _ n: String) {
         func mk(_ id: String, _ a: Agent, _ name: String, _ repo: String, _ st: St, _ sec: Double, _ last: String) -> Session {
             Session(id: id, agent: a, name: name, cwd: "/x/" + repo, st: st, since: Date(timeIntervalSinceNow: -sec), last: last)
@@ -58,14 +58,19 @@ import PingCore
         case "long": s.requests = [rq("2", "Bash", ["command": (1...30).map { "psql -c \"update users set shard = \($0) where id % 30 = \($0 - 1)\"" }.joined(separator: "\n")], rule)]
         default: s.requests = []
         }
-        s.mode = ["wait", "ask", "plan", "long", "mdplan", "planedit"].contains(n) ? .card : ["panel", "detail", "empty", "md", "files", "md2", "term", "projterm", "new", "settings", "working"].contains(n) ? .panel : .min
+        s.mode = ["wait", "ask", "plan", "long", "mdplan", "planedit"].contains(n) ? .card : ["panel", "detail", "empty", "md", "files", "md2", "term", "projterm", "new", "settings", "working", "voice", "count"].contains(n) ? .panel : .min
         if n == "auto" { s.sessions["4"]?.auto = true; s.mode = .panel }
         s.settings = n == "settings"
         s.creating = n == "new" ? "/x/web" : nil
         if n == "projterm" { s.project = "/x/web"; s.terms.show("/x/web") } else { s.project = nil }
         if n == "term" { s.terms.show("/x/web") } else if n != "projterm" { s.terms.shown = [] }
-        if ["detail", "md", "md2", "files", "term", "auto"].contains(n) { s.selected = "4" }
+        if ["detail", "md", "md2", "files", "term", "auto", "voice", "count"].contains(n) { s.selected = "4" }
         if n == "working" { s.selected = "1" }
+        s.voice.cancel(); s.unsent["4"] = nil
+        if n == "voice" || n == "count" {
+            s.unsent["4"] = ("Check light mode and open a pull request", [])
+            DispatchQueue.main.asyncAfter(deadline: .now() + 0.1) { s.voice.pose(n == "voice" ? .listening : .sending(3)) }
+        }
     }
     /// Órdenes para scripts/test.py. Solo existen con PING_TEST=1.
     static func command(_ s: Store, _ t: String, _ m: JSON, _ c: Call) {
@@ -120,7 +125,26 @@ import PingCore
         case "show": s.show()
         case "shortcut":
             if let t = m["set"] as? String { s.shortcut = t.isEmpty ? nil : Shortcut(t) }
-            return c.reply(Reply(stdout: Wire.text(["name": s.shortcut?.name ?? "", "text": s.shortcut?.text ?? ""])))
+            if let t = m["dictate"] as? String { HotKey.shared.set(.speak, t.isEmpty ? nil : Shortcut(t), s) }
+            return c.reply(Reply(stdout: Wire.text(["name": s.shortcut?.name ?? "", "text": s.shortcut?.text ?? "", "dictate": s.dictate?.name ?? "", "note": HotKey.shared.notes[.speak] ?? ""])))
+        case "voice":   // un dictado sin micrófono
+            let ear = s.voice.ear as? FakeEar ?? FakeEar(); s.voice.ear = ear
+            if let a = m["auto"] as? Bool { s.autosend = a }
+            if let l = (m["tongue"] as? String).flatMap(Tongue.init) { s.tongue = l }
+            if let e = m["end"] as? String { ear.final = (e, (m["lang"] as? String).flatMap(Tongue.init) ?? .es) }
+            ear.slow = m["slow"] as? Bool ?? false
+            switch m["do"] as? String {
+            case "press": s.voice.press()
+            case "release": s.voice.release()
+            case "tap": s.voice.tap()
+            case "click": s.voice.click()
+            case "esc": if let w = s.panel, let e = NSEvent.keyEvent(with: .keyDown, location: .zero, modifierFlags: [], timestamp: 0, windowNumber: w.windowNumber, context: nil, characters: "\u{1b}", charactersIgnoringModifiers: "\u{1b}", isARepeat: false, keyCode: 53) { w.sendEvent(e) }
+            case "say": ear.heard?(m["text"] as? String ?? "")
+            case "deny": ear.failed?(.microphone)
+            case "finish": ear.finish()
+            default: break
+            }
+            return c.reply(Reply(stdout: Wire.text(["state": "\(s.voice.state)", "note": s.voice.note ?? "", "first": ear.first.map { "\($0)" } ?? "", "both": ear.both, "on": ear.on, "unsent": s.unsent[id]?.text ?? "", "mode": "\(s.mode)", "selected": s.selected ?? "", "requests": s.requests.count] as JSON)))
         case "ui": s.popped = nil; if let v = m["vertical"] as? Bool { s.vertical = v }; s.mode = m["mode"] as? String == "panel" ? .panel : .min; s.selected = m["select"] as? String; s.project = m["project"] as? String
         case "termin": s.terms.show(m["cwd"] as? String ?? ""); if m["add"] as? Bool == true { s.terms.add(m["cwd"] as? String ?? "") }; s.terms.active(m["cwd"] as? String ?? "")?.view.send(txt: m["text"] as? String ?? "")
         case "claude": s.terms.add(m["cwd"] as? String ?? "", claude: m["args"] as? [String] ?? [])
@@ -140,4 +164,15 @@ import PingCore
         let x = s.sessions[id]
         c.reply(Reply(stdout: Wire.text(["st": x.map { "\($0.st)" } ?? "none", "last": x?.last ?? "", "name": x?.title ?? "", "notice": x?.notice ?? "", "tree": x?.tree ?? "", "branch": x?.branch ?? "", "project": x?.project ?? "", "free": x?.free ?? false, "requests": s.requests.filter { $0.session == id }.count, "all": s.requests.count, "mode": "\(s.mode)", "selected": s.selected ?? "", "popped": s.popped ?? "", "body": r?.body ?? ""] as JSON)))
     }
+}
+/// Oído de las pruebas: dice lo que se le manda y no toca el micrófono.
+@MainActor final class FakeEar: Listener {
+    var heard: (@MainActor (String) -> Void)?, failed: (@MainActor (EarError) -> Void)?, final = ("", Tongue.es), first: Tongue?, both = false, on = false, slow = false
+    private var done: (@MainActor (String, Tongue) -> Void)?
+    func start(_ first: Tongue, both: Bool, hints: [String], heard: @escaping @MainActor (String) -> Void, failed: @escaping @MainActor (EarError) -> Void) {
+        self.first = first; self.both = both; self.heard = heard; self.failed = failed; final = ("", first); on = true
+    }
+    func stop(_ done: @escaping @MainActor (String, Tongue) -> Void) { on = false; self.done = done; if !slow { finish() } }
+    func finish() { let d = done; done = nil; d?(final.0, final.1) }
+    func cancel() { on = false; heard = nil; done = nil }
 }

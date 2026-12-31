@@ -29,11 +29,14 @@ cat > "$A/Info.plist" <<P
 <key>CFBundleShortVersionString</key><string>0.1</string>
 <key>LSMinimumSystemVersion</key><string>14.0</string>
 <key>LSUIElement</key><true/>
+<key>NSMicrophoneUsageDescription</key><string>Ping uses the microphone only while you dictate a prompt. Audio stays on this Mac.</string>
+<key>NSSpeechRecognitionUsageDescription</key><string>Ping turns what you dictate into text, on this Mac.</string>
 <key>PingCommit</key><string>$COMMIT</string>
 </dict></plist>
 P
 codesign --force --sign - "$A/Helpers/ping-hook"
-codesign --force --sign - dist/Ping.app
+# Con un requisito fijo, macOS conserva los permisos (micrófono, pantalla) al actualizar; sin él dependen de cada compilación.
+codesign --force --sign - -r='designated => identifier "local.ping.panel"' dist/Ping.app
 # La extensión compañera de VS Code: un .vsix es un zip con su manifiesto.
 python3 - <<'P'
 import json, zipfile

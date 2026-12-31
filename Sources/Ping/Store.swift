@@ -64,11 +64,21 @@ struct Project: Identifiable { let id: String, name: String, sessions: [Session]
     @Published var tone = (Lang.testing ? nil : UserDefaults.standard.string(forKey: "tone")) ?? "Tink" { didSet { Self.save(tone, "tone") } }
     @Published private(set) var file = Store.stored()
     /// Atajo que minimiza o abre Ping desde cualquier app. Nil: sin atajo, que se guarda como texto vacío.
-    @Published var shortcut = Store.keys() { didSet { Self.save(shortcut?.text ?? "", "shortcut") } }
-    private static func keys() -> Shortcut? {
-        guard !Lang.testing, let t = UserDefaults.standard.string(forKey: "shortcut") else { return .standard }
-        return t.isEmpty ? nil : Shortcut(t) ?? .standard
+    @Published var shortcut = Store.keys("shortcut", .standard) { didSet { Self.save(shortcut?.text ?? "", "shortcut") } }
+    /// Atajo que empieza y para el dictado.
+    @Published var dictate = Store.keys("dictate", .dictate) { didSet { Self.save(dictate?.text ?? "", "dictate") } }
+    subscript(_ a: HotKey.Action) -> Shortcut? { get { a == .toggle ? shortcut : dictate } set { if a == .toggle { shortcut = newValue } else { dictate = newValue } } }
+    private static func keys(_ name: String, _ standard: Shortcut) -> Shortcut? {
+        guard !Lang.testing, let t = UserDefaults.standard.string(forKey: name) else { return standard }
+        return t.isEmpty ? nil : Shortcut(t) ?? standard
     }
+    let voice = Voice()
+    @Published var tongue = (Lang.testing ? nil : UserDefaults.standard.string(forKey: "tongue").flatMap(Tongue.init)) ?? .auto { didSet { Self.save(tongue.rawValue, "tongue") } }
+    /// Último idioma reconocido en automático: con él se enseña el texto mientras se habla.
+    var spoken = (Lang.testing ? nil : UserDefaults.standard.string(forKey: "spoken").flatMap(Tongue.init)) ?? (Lang.now == .es ? .es : .en) { didSet { Self.save(spoken.rawValue, "spoken") } }
+    /// Lo dictado a una sesión se envía solo tras una cuenta atrás.
+    @Published var autosend = Lang.testing ? false : UserDefaults.standard.bool(forKey: "autosend") { didSet { Self.save(autosend, "autosend") } }
+    init() { voice.store = self }
     private(set) var playing: NSSound?
     static let own = "/", soundDir = Paths.home + "/sound"
     static let tones = ((try? FileManager.default.contentsOfDirectory(atPath: "/System/Library/Sounds")) ?? []).filter { $0.hasSuffix(".aiff") }.map { ($0 as NSString).deletingPathExtension }.sorted()
@@ -294,6 +304,15 @@ struct Project: Identifiable { let id: String, name: String, sessions: [Session]
         if mode != .min { mode = .min; quiet = true; return }
         show()
         if mode == .panel, popped == nil, !settings, selected ?? creating ?? project != nil { panel?.makeKey() }   // hay dónde escribir
+    }
+    /// Deja en pantalla un campo donde dictar: el que ya haya, la sesión que estaba abierta o la última que cambió. Falso si no hay ninguna.
+    /// Las que esperan un permiso no valen: se abriría su tarjeta. El permiso sigue pendiente.
+    func listen() -> Bool {
+        if voice.onScreen { popped = nil; return true }
+        let free = sessions.values.filter { !pending($0.id) }
+        guard let id = free.first(where: { $0.id == selected })?.id ?? free.max(by: { ($0.since, $0.id) < ($1.since, $1.id) })?.id else { show(); return false }
+        popped = nil; settings = false; creating = nil; select(id); mode = .panel
+        return true
     }
     func collapse() { back(); for (k, s) in sessions where s.st == .done || s.st == .error { sessions[k]?.st = .idle }; project = nil; creating = nil; settings = false; mode = .min }
     func back() {

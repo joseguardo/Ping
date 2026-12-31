@@ -370,16 +370,11 @@ struct Config: View {
             HStack { Text(T("Configuración")).fontWeight(.medium).foregroundStyle(Color.strong); Spacer(); Hover { s.settings = false } c: { Text(T("volver")).foregroundStyle(Color.dim).frame(height: 22) } }.padding(.horizontal, 12).frame(height: 30)
             title(T("Idioma"))
             HStack(spacing: 0) { ForEach(Lang.allCases, id: \.self) { l in if l != Lang.allCases.first { VLine() }; Check(l.name, s.lang == l) { s.lang = l } } }.frame(height: 32)
-            title(T("Atajo para minimizar o abrir Ping"))
-            HStack(spacing: 0) {
-                Hover { keys.record(s) } c: {
-                    Text(keys.recording ? T("Pulsa las teclas, o Esc para cancelar") : s.shortcut?.name ?? T("Sin atajo")).foregroundStyle(keys.recording ? Color.accent : s.shortcut == nil ? .dim : .fg).lineLimit(1)
-                        .padding(.horizontal, 12).frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .leading)
-                }.help(T("Cambiar el atajo"))
-                if s.shortcut != nil { VLine(); small(T("quitar")) { set(nil) } }
-                if s.shortcut != .standard { VLine(); small(T("restablecer")) { set(.standard) } }
-            }.frame(height: 32)
-            if let n = keys.note { Text(n).foregroundStyle(Color.accent).fixedSize(horizontal: false, vertical: true).padding(.horizontal, 12).padding(.bottom, 8).frame(maxWidth: .infinity, alignment: .leading) }
+            title(T("Atajo para minimizar o abrir Ping")); keyRow(.toggle)
+            title(T("Dictar: pulsa el atajo, o mantenlo mientras hablas")); keyRow(.speak); HLine()
+            HStack(spacing: 0) { ForEach(Tongue.allCases, id: \.self) { l in if l != .auto { VLine() }; Check(l == .auto ? T("Automático") : l == .es ? "Español" : "English", s.tongue == l) { s.voice.cancel(); s.tongue = l } } }.frame(height: 32)
+                .help(T("En automático, Ping reconoce si cada dictado es en español o en inglés"))
+            HLine(); Check(T("Enviar a los 3 segundos de parar"), s.autosend) { s.autosend.toggle() }.frame(height: 32).help(T("Solo a sesiones abiertas. Se cancela con Esc, un clic, el atajo o al escribir"))
             title(s.light ? T("Colores del modo claro") : T("Colores del modo oscuro"))
             let ps = Pair.presets(light: s.light)
             ForEach(Array(stride(from: 0, to: ps.count, by: n)), id: \.self) { i in
@@ -413,7 +408,18 @@ struct Config: View {
             if let bad { Text(T("No se puede usar «%@»: macOS no lo reproduce o no se pudo copiar", bad)).foregroundStyle(Color.accent).fixedSize(horizontal: false, vertical: true).padding(.horizontal, 12).padding(.bottom, 8).frame(maxWidth: .infinity, alignment: .leading) }
         }.font(ui(13)).frame(width: s.vertical ? 340 : 560).onDisappear { keys.stop() }
     }
-    func set(_ k: Shortcut?) { keys.stop(); s.shortcut = k; keys.apply() }
+    @ViewBuilder func keyRow(_ a: HotKey.Action) -> some View {
+        let on = keys.recording == a, k = s[a]
+        HStack(spacing: 0) {
+            Hover { keys.record(a, s) } c: {
+                Text(on ? T("Pulsa las teclas, o Esc para cancelar") : k?.name ?? T("Sin atajo")).foregroundStyle(on ? Color.accent : k == nil ? .dim : .fg).lineLimit(1)
+                    .padding(.horizontal, 12).frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .leading)
+            }.help(T("Cambiar el atajo"))
+            if k != nil { VLine(); small(T("quitar")) { keys.set(a, nil, s) } }
+            if k != a.standard { VLine(); small(T("restablecer")) { keys.set(a, a.standard, s) } }
+        }.frame(height: 32)
+        if let n = keys.notes[a] { Text(n).foregroundStyle(Color.accent).fixedSize(horizontal: false, vertical: true).padding(.horizontal, 12).padding(.bottom, 8).frame(maxWidth: .infinity, alignment: .leading) }
+    }
     func small(_ t: String, _ act: @escaping () -> Void) -> some View { Hover(act: act) { Text(t).foregroundStyle(Color.dim).padding(.horizontal, 12).frame(maxHeight: .infinity) } }
     /// Uno de los dos colores: al pulsarlo se abre el selector de macOS.
     func well(_ t: String, _ part: WritableKeyPath<Pair, UInt32>) -> some View {
@@ -437,29 +443,37 @@ struct SizeButton: View {
 }
 
 struct Field: View {
-    let placeholder: String, focus: Bool, fill: Bool, keep: (s: Store, key: String), send: (String) -> Void
-    var body: some View { Input(placeholder: placeholder, focus: focus, fill: fill, attach: nil, keep: keep) { t, _ in send(t) } }
+    let placeholder: String, focus: Bool, fill: Bool, keep: (s: Store, key: String)
+    var grow: (CGFloat) -> Void = { _ in }
+    let send: (String) -> Void
+    var body: some View { Input(placeholder: placeholder, focus: focus, fill: fill, attach: nil, keep: keep, grow: grow) { t, _ in send(t) } }
 }
 /// Campo del prompt con adjuntos. `attach` es la sesión a la que van.
 struct Prompter: View {
     @ObservedObject var s: Store; let x: Session, fill: Bool
-    var body: some View { Input(placeholder: T("Escribe un prompt"), focus: s.popped != x.id, fill: fill, attach: (s, x.cwd, { s.sessions[x.id]?.notice = $0 }), keep: (s, x.id)) { t, f in s.send(t, to: x.id, files: f) } }
+    var grow: (CGFloat) -> Void = { _ in }
+    var body: some View { Input(placeholder: T("Escribe un prompt"), focus: s.popped != x.id, fill: fill, attach: (s, x.cwd, { s.sessions[x.id]?.notice = $0 }), keep: (s, x.id), grow: grow) { t, f in s.send(t, to: x.id, files: f) } }
 }
 struct Input: View {
-    let placeholder: String, focus: Bool, fill: Bool, attach: (s: Store, cwd: String, note: (String) -> Void)?, keep: (s: Store, key: String), send: (String, [URL]) -> Void
+    let placeholder: String, focus: Bool, fill: Bool, attach: (s: Store, cwd: String, note: (String) -> Void)?, keep: (s: Store, key: String)
+    var grow: (CGFloat) -> Void = { _ in }   // alto que necesita, para que la tarjeta horizontal no lo corte
+    let send: (String, [URL]) -> Void
     @State private var t = ""
     @State private var files: [URL] = []
     @State private var drop = false
+    @State private var me = UUID()   // este campo, para el dictado
     @FocusState private var on: Bool
+    var voice: Voice { keep.s.voice }
     var body: some View {
         VStack(alignment: .leading, spacing: 6) {
             HStack(alignment: .center, spacing: 8) {
                 Text(">").font(mono(12)).foregroundStyle(Color.accent)
                 TextField("", text: $t, axis: .vertical).textFieldStyle(.plain).foregroundStyle(Color.strong).tint(.accent)
-                    .lineLimit(1...4).focused($on).onSubmit(go)
+                    .lineLimit(1...4).fixedSize(horizontal: false, vertical: true).focused($on).onSubmit(go)
                     .background(alignment: .leading) { if t.isEmpty { Text(placeholder).foregroundStyle(Color.dim).lineLimit(1).allowsHitTesting(false) } }.accessibilityLabel(placeholder)
-                if let a = attach {
-                    HStack(spacing: 0) {
+                HStack(spacing: 0) {
+                    MicButton(s: keep.s, v: voice, id: me)
+                    if let a = attach {
                         IconButton(icon: "paperclip", name: T("Adjuntar archivo")) { Files.pick(from: a.cwd, over: a.s.panel) { add($0); on = true } }
                         IconButton(icon: "camera.viewfinder", name: T("Capturar pantalla: arrastra para elegir la zona, o pulsa Espacio para una ventana")) {
                             Files.capture(hiding: a.s.panel) { r in
@@ -473,24 +487,52 @@ struct Input: View {
                     }
                 }
             }
+            VoiceLine(v: voice, id: me)
             if !files.isEmpty { ScrollView(.horizontal, showsIndicators: false) { HStack(spacing: 5) { ForEach(files, id: \.self) { u in Chip(url: u) { files.removeAll { $0 == u } } } } }.frame(height: 22) }
-        }.font(ui(13)).padding(.leading, 12).padding(.trailing, attach == nil ? 12 : 6).padding(.vertical, attach == nil ? 11 : 6)
+        }.font(ui(13)).padding(.leading, 12).padding(.trailing, 6).padding(.vertical, 6)
+            .onGeometryChange(for: CGFloat.self) { $0.size.height } action: { grow($0) }.onDisappear { grow(0) }
             .frame(maxHeight: fill ? .infinity : nil).background(on || drop ? Color.hov : .clear)
             .overlay { if drop { Rectangle().strokeBorder(Color.accent) } }
             .onDrop(of: attach == nil ? [] : [.fileURL], isTargeted: $drop) { ps in
                 for p in ps { _ = p.loadObject(ofClass: URL.self) { u, _ in if let u { DispatchQueue.main.async { add([u]) } } } }
                 return true
             }
-            .onAppear { if let u = keep.s.unsent[keep.key] { t = u.text; files = u.files } else if let a = attach { files = a.s.demoFiles }; if focus { DispatchQueue.main.async { on = true } } }
-            .onChange(of: t) { save() }.onChange(of: files) { save() }
+            .onAppear { if let u = keep.s.unsent[keep.key] { t = u.text; files = u.files } else if let a = attach { files = a.s.demoFiles }; if focus { DispatchQueue.main.async { on = true } }
+                voice.enter(.init(id: me, auto: keep.s.sessions[keep.key] != nil, read: { t }, write: { t = $0 }, focus: { on = true }, send: go)) }
+            .onDisappear { voice.leave(me) }
+            .onChange(of: keep.key) { if voice.target == me { voice.cancel() } }   // ya es otra pregunta
+            .onChange(of: t) { save(); voice.typed(me, t) }.onChange(of: files) { save() }
     }
     func save() { keep.s.unsent[keep.key] = t.isEmpty && files.isEmpty ? nil : (t, files) }
     func add(_ u: [URL]) { for x in u where !files.contains(x) { files.append(x) } }
     func go() {
         let v = t, f = files
         guard !f.isEmpty || !v.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty else { return }
+        if voice.target == me { voice.cancel() }
         t = ""; files = []; save(); send(v, f)
     }
+}
+
+struct MicButton: View {
+    @ObservedObject var s: Store; @ObservedObject var v: Voice; let id: UUID
+    var body: some View {
+        let on = v.target == id && v.state == .listening
+        IconButton(icon: on ? "mic.fill" : "mic", name: on ? T("Parar el dictado") : T("Dictar") + (s.dictate.map { " (\($0.name))" } ?? ""), tint: on ? .accent : .fg) { v.tap() }
+    }
+}
+/// Qué está haciendo el dictado, debajo del texto.
+struct VoiceLine: View {
+    @ObservedObject var v: Voice; let id: UUID
+    var text: String? {
+        guard v.target == id else { return v.note }
+        switch v.state {
+        case .idle: return nil
+        case .listening: return T("Escuchando… Esc para parar")
+        case .finishing: return T("Transcribiendo…")
+        case .sending(let n): return T("Se envía en %@… Esc para cancelar", n)
+        }
+    }
+    var body: some View { if let text { Text(text).font(ui(12)).monospacedDigit().foregroundStyle(Color.accent).fixedSize(horizontal: false, vertical: true) } }
 }
 
 struct Detail: View {
@@ -503,6 +545,7 @@ struct Detail: View {
         return l.utf8.count > Card.cap ? String(l.prefix(Card.cap)) + "\n\n" + T("… *Recortado: ve allí para leerlo entero.*") : l
     }
     @State private var h: CGFloat = 0   // alto del mensaje en horizontal
+    @State private var need: CGFloat = 0   // alto de lo que se está escribiendo
     var body: some View {
         if s.vertical {
             VStack(spacing: 0) {
@@ -523,8 +566,8 @@ struct Detail: View {
                     if x.tree != nil { TreeText(x: x) }
                     ScrollView { MarkdownView(last, cwd: x.cwd).onGeometryChange(for: CGFloat.self) { $0.size.height } action: { h = $0 } }
                 }.padding(.horizontal, 14).padding(.vertical, 10).frame(width: s.big ? 640 : 360).background(GridBG())
-                VLine(); VStack(spacing: 0) { Prompter(s: s, x: x, fill: true); HLine(); AutoButton(s: s, id: x.id, boxed: true); TermButton(ts: ts, cwd: x.cwd) }.frame(width: 250)
-            }.frame(height: min(s.big ? s.tall(minus: term + 40) : 240, max(104, h + (x.tree == nil ? 42 : 64)))); TermPane(s, x.cwd, width: s.big ? 984 : 704) }.font(ui(13))
+                VLine(); VStack(spacing: 0) { Prompter(s: s, x: x, fill: true) { need = $0 }; HLine(); AutoButton(s: s, id: x.id, boxed: true); TermButton(ts: ts, cwd: x.cwd) }.frame(width: 250)
+            }.frame(height: min(s.big ? s.tall(minus: term + 40) : 240, max(104, need + 59, h + (x.tree == nil ? 42 : 64)))); TermPane(s, x.cwd, width: s.big ? 984 : 704) }.font(ui(13))
         }
     }
     func link(_ t: String, _ c: Color = .dim, _ f: @escaping () -> Void) -> some View { Hover(act: f) { Text(t).foregroundStyle(c).fixedSize() } }
@@ -572,6 +615,7 @@ struct Card: View {
     @State private var draft: String?        // plan que se está editando
     @State private var asking = false        // escribiendo qué cambiar del plan
     @FocusState private var typing: Bool
+    @State private var need: CGFloat = 0     // alto de lo que se está escribiendo
     @State private var real: CGFloat = 0     // alto medido del texto; 0 hasta el primer dibujo
     var title: String { [T("Permiso"), T("Pregunta"), T("Plan")][r.kind == .permission ? 0 : r.kind == .question ? 1 : 2] }
     var q: Question? { r.kind == .question ? r.questions[min(qi, r.questions.count - 1)] : nil }
@@ -588,7 +632,7 @@ struct Card: View {
     /// Líneas que ocupa en pantalla, para avisar si no caben todas.
     var lines: Int { text.split(separator: "\n", omittingEmptySubsequences: false).reduce(0) { $0 + max(1, ($1.count + cols - 1) / cols) } }
     /// Tarjeta horizontal: lo que ocupa el texto, hasta el máximo.
-    var high: CGFloat { draft != nil ? room : min(room, max(r.kind == .question ? 92 : 104, (real > 0 ? real : CGFloat(lines) * 19.5) + 44)) }
+    var high: CGFloat { draft != nil ? room : min(room, max(need == 0 ? 0 : need + (q?.multi == true || asking ? 35 : 0), r.kind == .question ? 92 : 104, (real > 0 ? real : CGFloat(lines) * 19.5) + 44)) }
     var more: String? { if full > Self.cap { return T("Recortado: ve allí para leerlo entero") }; return draft == nil && real > room - (s.vertical ? 27 : 43) ? T("Hay más: desplaza para verlo todo") : nil }
 
     var body: some View {
@@ -634,7 +678,7 @@ struct Card: View {
             VLine()
             if let q {
                 ForEach(Array(q.options.enumerated()), id: \.offset) { i, o in option(i, o, q).frame(width: 118); VLine() }
-                VStack(spacing: 0) { Field(placeholder: T("Otra"), focus: false, fill: false, keep: (s, r.id.uuidString + q.text)) { next(q, $0) }; if q.multi { Spacer(minLength: 0); HLine(); Btn(T("Enviar"), accent: true) { submit(q) }.frame(height: 34) } }.frame(width: 118)
+                VStack(spacing: 0) { Field(placeholder: T("Otra"), focus: false, fill: false, keep: (s, r.id.uuidString + q.text), grow: { need = $0 }) { next(q, $0) }; if q.multi { Spacer(minLength: 0); HLine(); Btn(T("Enviar"), accent: true) { submit(q) }.frame(height: 34) } }.frame(width: 118)
             } else if r.kind == .plan { planActions.frame(width: 236)
             } else {
                 VStack(spacing: 0) {
@@ -656,7 +700,7 @@ struct Card: View {
             }.frame(height: h)
         } else if asking {
             VStack(spacing: 0) {
-                Field(placeholder: T("Qué hay que cambiar"), focus: true, fill: !s.vertical, keep: (s, r.id.uuidString)) { s.resolve(r, r.revise($0)) }
+                Field(placeholder: T("Qué hay que cambiar"), focus: true, fill: !s.vertical, keep: (s, r.id.uuidString), grow: { need = $0 }) { s.resolve(r, r.revise($0)) }
                 HLine(); Btn(T("Cancelar")) { asking = false }.frame(height: 32)
             }
         } else {
