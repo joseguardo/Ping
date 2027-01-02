@@ -142,8 +142,8 @@ struct TermHost: NSViewRepresentable {
 
 /// Franja con pestañas y la terminal activa de una carpeta.
 struct TermPane: View {
-    @ObservedObject var s: Store; @ObservedObject var ts: Terminals; let cwd: String, width: CGFloat
-    init(_ s: Store, _ cwd: String, width: CGFloat) { self.s = s; ts = s.terms; self.cwd = cwd; self.width = width }
+    @ObservedObject var s: Store; @ObservedObject var ts: Terminals; let cwd: String, width: CGFloat, height: CGFloat
+    init(_ s: Store, _ cwd: String, width: CGFloat, height: CGFloat? = nil) { self.height = height ?? 224; self.s = s; ts = s.terms; self.cwd = cwd; self.width = width }
     var body: some View {
         if ts.shown.contains(cwd), let t = ts.active(cwd) {
             VStack(spacing: 0) {
@@ -160,7 +160,7 @@ struct TermPane: View {
                     Hover { ts.ask(t); if ts.all[cwd] == nil { s.project = nil } } c: { Text(T("cerrar")).foregroundStyle(SwiftUI.Color.dim).padding(.horizontal, 6).frame(height: 25) }.help(T("Termina esta terminal")).padding(.trailing, 6)
                 }
                 HLine()
-                TermHost(t: t, all: ts).id(t.id).padding(.leading, 8).padding(.vertical, 4).frame(width: width, height: 224)
+                TermHost(t: t, all: ts).id(t.id).padding(.leading, 8).padding(.vertical, 4).frame(width: width, height: height)
             }.font(ui(12)).frame(width: width)
         }
     }

@@ -90,6 +90,7 @@ private let english: [String: String] = [
     "No veo la sesión nueva en VS Code. Si te pide permiso para abrir el enlace, acéptalo allí.": "I can't see the new session in VS Code. If it asks for permission to open the link, accept it there.",
     "VS Code no ha abierto Claude en esta carpeta. Si te pregunta si confías en ella, acepta y reintenta.": "VS Code hasn't opened Claude in this folder. If it asks whether you trust it, accept and retry.",
     // Sesión
+    "Tamaño automático": "Automatic size",
     "Reducir la lectura": "Shrink reading area", "Ampliar la lectura": "Enlarge reading area",
     "Escribe un prompt": "Write a prompt",
     "Adjuntar archivo": "Attach file",

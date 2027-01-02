@@ -31,6 +31,7 @@ The installer copies the app to `~/Applications`, so you can open it from Launch
 - Shows every session by project, with its worktree and branch.
 - Opens a session's last message when it finishes, if Ping is minimised, without taking your keyboard.
 - Minimises or opens with ⌃⌥P from any app. You can change the shortcut in Settings. After you minimise it this way, only requests that need an answer open it.
+- Resizes when you drag an edge or corner of the panel, or a corner of the minimised pill. It remembers one size for vertical, one for horizontal and one for the pill. Right-click and choose "Automatic size" to go back.
 - Takes dictation with ⌃⌥D from any app, in Spanish or English. Tap to start and stop, or hold while you speak. The text goes to the field on screen or your latest session, and waits for Return. Settings has the language, the shortcut and an option to send 3 seconds after you stop. Audio is transcribed on your Mac.
 - Lets you answer permission requests, questions and plans. You can edit a plan before approving it.
 - Opens new Claude sessions, and terminals in the same folder as a session.

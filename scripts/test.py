@@ -311,6 +311,26 @@ try:
         for p in (a, b, c, d): p.kill(); p.wait()
         for i in "1234": os.remove(H + f"/claude/sessions/k{i}.json")
     dead = subprocess.Popen(["true"]); dead.wait(); reg("idle", 5, dead.pid); os.remove(H + "/claude/sessions/1.json"); open(H + "/claude/sessions/2.json", "w").write("{roto"); ok("registro roto: no falla", cmd("sync", "c1")["st"] == "done")
+    # Tamaño: arrastrar un borde cambia el tamaño; desde cualquier otro punto, mueve la ventana.
+    def drag(frm, by, **k): cmd("drag", **{"from": frm, "by": by}, **k); time.sleep(.45); return cmd("drag")
+    near = lambda a, b: abs(a - b) <= 1
+    cmd("ui", mode="panel", vertical=True); time.sleep(.4); cmd("drag", reset=True); time.sleep(.3); f = cmd("drag"); W0 = f["w"]
+    f = drag([150, 15], [-9000, 9000]); f = drag([150, 15], [f["screen"][0] / 2, -200]); ok("tamaño: arrastrar por dentro solo mueve", f["w"] == W0 and f["size"] == [0, 0], f)   # al centro, con sitio a los lados
+    for g, at in {"derecha": ([-2, 60], [1, 0]), "izquierda": ([2, 60], [-1, 0]), "abajo": ([150, 2], [0, -1]), "arriba": ([150, -2], [0, 1]), "esquina ↗": ([-3, -3], [1, 1]), "esquina ↙": ([3, 3], [-1, -1]), "esquina ↖": ([3, -3], [-1, 1]), "esquina ↘": ([-3, 3], [1, -1])}.items():
+        cmd("drag", reset=True); time.sleep(.3); a = cmd("drag"); (fx, fy), (x, y) = at
+        b0 = drag([fx, fy], [x * 40, y * 30] if a["h"] >= 220 else [x * 40, y * (250 - a["h"])]); dy = 30 if a["h"] >= 220 else 250 - a["h"]
+        ok("tamaño: " + g, near(b0["w"], a["w"] + abs(x) * 40) and near(b0["h"], a["h"] + abs(y) * dy) and (near(b0["l"], a["l"]) if x >= 0 else near(b0["r"], a["r"])) and (near(b0["t"], a["t"]) if y <= 0 else near(b0["b"], a["b"])), (a, b0))
+    f = drag([-3, 3], [-5000, 5000]); ok("tamaño: mínimo", (f["w"], f["h"]) == (320, 220), f)
+    a = f; f = drag([-3, 3], [9000, -9000]); ok("tamaño: máximo, hasta el borde de la pantalla", f["w"] > 320 and f["h"] > 220 and near(f["l"], a["l"]) and near(f["t"], a["t"]) and f["w"] <= f["screen"][0] and f["h"] <= f["screen"][1], f)
+    f = drag([-3, 3], [-5000, 5000]); tall = drag([-3, 3], [100, -180])["size"]; cmd("drag", vertical=False); time.sleep(.4); f = cmd("drag"); ok("tamaño: cada orientación guarda el suyo", tall == [420, 400] and f["size"] == [0, 0], (tall, f))
+    f = drag([-2, 50], [-3000, 0]); ok("tamaño: la lista horizontal solo cambia de ancho", f["size"] == [560, 0] and f["h"] == 112, f); cmd("drag", reset=True); cmd("drag", vertical=True); time.sleep(.4)
+    f = cmd("drag"); ok("tamaño: al volver a vertical sigue el suyo", [f["w"], f["h"]] == tall, f)
+    p = hook("claude", "PermissionRequest", "g1", **BASH); cmd("ui", vertical=True); cmd("show"); time.sleep(.6); f = cmd("drag"); ok("tamaño: un permiso corto usa el ancho y no deja hueco", f["mode"] == "card" and f["w"] == 420 and f["h"] < 400, f)
+    g = drag([150, 2], [0, -60]); ok("tamaño: estirar lo que ya cabe no cambia nada", g["h"] == f["h"] and g["size"] == tall, g); cmd("allow", "g1"); end(p)
+    cmd("ui", mode="panel"); time.sleep(.4); cmd("drag", reset=True); time.sleep(.3); f = cmd("drag"); ok("tamaño: automático", f["size"] == [0, 0] and f["w"] == W0, f)
+    cmd("ui", vertical=False); time.sleep(.4); a = cmd("drag"); f = drag([-3, 3], [112, -28]); ok("pastilla: la esquina la escala, con sus proporciones", f["pill"] == 2 and near(f["w"], 2 * a["w"]) and near(f["h"], 2 * a["h"]) and f["mode"] == "min", (a, f))
+    f = drag([-3, 3], [3000, -3000]); g = drag([-3, 3], [-3000, 3000]); ok("pastilla: entre 0,8 y 2,5", (f["pill"], g["pill"]) == (2.5, .8), (f, g)); cmd("drag", reset=True); time.sleep(.3)
+    f = drag([-3, 3], [0, 0]); ok("pastilla: un clic en la esquina sigue abriendo", f["pill"] == 1 and f["mode"] == "panel", f); cmd("ui")
     p = hook("claude", "PermissionRequest", "z", **BASH); big = hook("claude", "PermissionRequest", "big", tool_name="Bash", tool_input={"command": "x" * 3_000_000}); t = time.time()
     while cmd("st")["all"] < 2 and time.time() < t + 8: time.sleep(.05)
     t1 = time.time() - t; cmd("st"); ok(f"petición de 3 MB (llega en {t1:.1f} s)", len(cmd("st", "big")["body"]) == 3_000_000)
@@ -326,5 +346,10 @@ try:
     except subprocess.TimeoutExpired: code = None
     ok("salir: termina con 0, así macOS no lo reabre", code == 0, code); ok("salir: el permiso pendiente vuelve al agente", end(p) == (0, "", ""))
     ok("cerrado: ya no escucha ni frena a los agentes", all(end(hook("claude", e, "q", **BASH)) == (0, "", "") for e in ("UserPromptSubmit", "PostToolUse", "PermissionRequest")))
+    os.remove(H + "/ping.sock") if os.path.exists(H + "/ping.sock") else None
+    q = subprocess.run([sys.executable, "-c", "import subprocess, sys; print(subprocess.Popen([sys.argv[1]], stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL).pid)", B + "Ping"], env=ENV, capture_output=True, text=True); orphan = int(q.stdout); time.sleep(3)
+    try: os.kill(orphan, 0); os.kill(orphan, signal.SIGKILL); alive = True
+    except ProcessLookupError: alive = False
+    ok("pruebas interrumpidas: su Ping se cierra solo", not alive)
 finally: A.kill()
 print("\n" + ("TODO BIEN" if not bad else f"{bad} fallos")); sys.exit(bool(bad))

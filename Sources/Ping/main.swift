@@ -9,7 +9,7 @@ let args = CommandLine.arguments, env = ProcessInfo.processInfo.environment
 
 @MainActor final class App: NSObject, NSApplicationDelegate {
     let store = Store(), server = SocketServer()
-    var panel: PingPanel!, bag = Set<AnyCancellable>(), timer: Timer?, beat: Timer?
+    var panel: PingPanel!, bag = Set<AnyCancellable>(), timer: Timer?, beat: Timer?, orphan: Timer?
 
     func applicationDidFinishLaunching(_ n: Notification) {
         panel = PingPanel(store); store.panel = panel; store.theme(); Files.clean()
@@ -23,6 +23,8 @@ let args = CommandLine.arguments, env = ProcessInfo.processInfo.environment
             store.sync()
             timer = Timer.scheduledTimer(withTimeInterval: 2, repeats: true) { [store] _ in MainActor.assumeIsolated { store.sync() } }
             beat = Timer.scheduledTimer(withTimeInterval: 0.5, repeats: true) { [store] _ in MainActor.assumeIsolated { store.pulse() } }
+            // Si matan las pruebas a la fuerza, su Ping no se queda en pantalla: ignora los clics y no se podría cerrar.
+            if test { orphan = Timer.scheduledTimer(withTimeInterval: 1, repeats: true) { _ in if getppid() == 1 { exit(0) } } }
         }
         AppIcon.follow()
         panel.place(false); panel.orderFrontRegardless()
@@ -47,6 +49,11 @@ let args = CommandLine.arguments, env = ProcessInfo.processInfo.environment
         let keep = store.vertical, tone = store.light, lang = store.lang
         if let i = args.firstIndex(of: "--lang"), i + 1 < args.count, let l = Lang(rawValue: args[i + 1]) { store.lang = l }
         store.light = args.contains("--light"); let wide = store.big; store.big = args.contains("--big")
+        // Con --size 420x600, las capturas de ese tamaño; si no, el automático. Las preferencias se restauran al acabar.
+        let kept = [false, true].map { v in store.vertical = v; return store.size }, pill = store.pill
+        let z = args.firstIndex(of: "--size").flatMap { $0 + 1 < args.count ? args[$0 + 1].split(separator: "x").compactMap { Double($0) } : nil } ?? []
+        for v in [false, true] { store.vertical = v; store.size = z.count == 2 ? .init(width: z[0], height: z[1]) : .zero }
+        store.pill = args.firstIndex(of: "--pill").flatMap { $0 + 1 < args.count ? Double(args[$0 + 1]) : nil } ?? 1
         Task { @MainActor in
             let only = env["SHOTS"]?.split(separator: ",").map(String.init)   // p. ej. SHOTS=term,panel
             for v in [false, true] { for n in Demo.scenes where only?.contains(n) ?? true {
@@ -57,6 +64,7 @@ let args = CommandLine.arguments, env = ProcessInfo.processInfo.environment
                 let r = NSBitmapImageRep(cgImage: img)
                 try? r.representation(using: .png, properties: [:])?.write(to: URL(fileURLWithPath: "\(dir)/\(v ? "v" : "h")-\(n).png"))
             } }
+            for v in [false, true] { store.vertical = v; store.size = kept[v ? 1 : 0] }; store.pill = pill
             store.vertical = keep; store.light = tone; store.lang = lang; store.big = wide; NSApp.terminate(nil)
         }
     }

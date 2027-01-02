@@ -156,11 +156,37 @@ struct Corners: View {
 }
 /// Se ajusta al contenido hasta `max`; a partir de ahí se desplaza.
 struct Fit<C: View>: View {
-    let max: CGFloat; @ViewBuilder let c: C
+    let max: CGFloat; var flex = false   // flex: el alto lo reparte `Cap`
+    @ViewBuilder let c: C
     @State private var h: CGFloat = 0
     var body: some View {
         ScrollView { c.frame(maxWidth: .infinity, alignment: .leading).onGeometryChange(for: CGFloat.self) { $0.size.height } action: { h = $0 } }
-            .scrollIndicators(h > max ? .visible : .never).frame(height: min(Swift.max(h, 1), max))
+            .scrollIndicators(flex ? .automatic : h > max ? .visible : .never).frame(height: flex ? nil : min(Swift.max(h, 1), max)).frame(minHeight: flex ? min(h, 60) : nil)
+    }
+}
+/// Alto elegido por el usuario: exacto si `fill`, o el del contenido hasta ese máximo. Nunca menos de lo que el contenido necesita.
+struct Cap: Layout {
+    let max: CGFloat?, fill: Bool
+    func sizeThatFits(proposal p: ProposedViewSize, subviews v: Subviews, cache: inout ()) -> CGSize {
+        func at(_ h: CGFloat?) -> CGSize { v[0].sizeThatFits(.init(width: p.width, height: h)) }
+        let z = at(nil); guard let max else { return z }
+        return .init(width: z.width, height: Swift.max(fill ? max : min(z.height, max), at(0).height))
+    }
+    func placeSubviews(in b: CGRect, proposal p: ProposedViewSize, subviews v: Subviews, cache: inout ()) { v[0].place(at: b.origin, proposal: .init(b.size)) }
+}
+/// Ilumina el borde que se va a arrastrar.
+struct Edge: View {
+    @ObservedObject var s: Store
+    var body: some View {
+        if let g = s.grip {
+            let both = g.x != 0 && g.y != 0, k: CGFloat? = both ? 14 : nil
+            let at = Alignment(horizontal: g.x < 0 ? .leading : g.x > 0 ? .trailing : .center, vertical: g.y < 0 ? .bottom : g.y > 0 ? .top : .center)
+            ZStack(alignment: at) {
+                Color.clear
+                if g.x != 0 { Color.accent.frame(width: 2, height: k) }
+                if g.y != 0 { Color.accent.frame(width: k, height: 2) }
+            }.allowsHitTesting(false).accessibilityHidden(true)
+        }
     }
 }
 
@@ -173,10 +199,11 @@ struct Root: View {
             .onGeometryChange(for: CGSize.self) { $0.size } action: { onSize($0) }
             .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: corner)
             .background(Color.bg)
-            .overlay(Rectangle().strokeBorder(Color.hair)).overlay(Corners().id([s.darkPair, s.lightPair]))
+            .overlay(Rectangle().strokeBorder(Color.hair)).overlay(Corners().id([s.darkPair, s.lightPair])).overlay(Edge(s: s))
             .contextMenu {
                 Button(s.vertical ? T("Poner en horizontal") : T("Poner en vertical")) { s.vertical.toggle() }
                 Button(s.light ? T("Modo oscuro") : T("Modo claro")) { s.light.toggle() }
+                if s.resized { Button(T("Tamaño automático")) { s.unsize() } }
                 Toggle(T("Sonido cuando te necesitan"), isOn: $s.sound)
                 if s.demo { Menu(T("Estados de la demo")) { ForEach(Demo.scenes, id: \.self) { n in Button(n) { Demo.load(s, n) } } } }
                 Divider()
@@ -196,11 +223,12 @@ struct Mini: View {
         let run = s.count(.run), wait = s.count(.wait), done = s.count(.done), err = s.count(.error), v = s.vertical
         let st: St = run > 0 && done + err == 0 || wait > 0 && run > 0 ? .run : done > 0 ? .done : err > 0 ? .error : .idle
         let l = v ? AnyLayout(VStackLayout(spacing: 0)) : AnyLayout(HStackLayout(spacing: 0))
-        let a = v ? AnyLayout(VStackLayout(spacing: 7)) : AnyLayout(HStackLayout(spacing: 6))
+        let p = { (n: CGFloat) in (n * s.pill).rounded() }
+        let a = v ? AnyLayout(VStackLayout(spacing: p(7))) : AnyLayout(HStackLayout(spacing: p(6)))
         Button { s.show() } label: {
             l {
-                a { Segments(st, 4, vertical: v).frame(width: v ? 16 : 22, height: v ? 18 : 10); Text(String(format: "%02d", run)) }
-                    .foregroundStyle(run > 0 ? Color.fg : .dim).frame(width: v ? 40 : 56, height: v ? 52 : 28)
+                a { Segments(st, 4, vertical: v).frame(width: p(v ? 16 : 22), height: p(v ? 18 : 10)); Text(String(format: "%02d", run)) }
+                    .foregroundStyle(run > 0 ? Color.fg : .dim).frame(width: p(v ? 40 : 56), height: p(v ? 52 : 28))
                 if v { HLine() } else { VLine() }
                 a {
                     if wait > 0 { Text("▲"); Text(String(format: "%02d", wait)) }
@@ -208,8 +236,8 @@ struct Mini: View {
                     else { Text("△"); Text("00") }
                 }
                 .foregroundStyle(wait > 0 ? Color.onAcid : done > 0 ? .accent : err > 0 ? .fg : .dim)
-                .frame(width: v ? 40 : 55, height: v ? 52 : 28).background(wait > 0 ? Color.acid : .clear)
-            }.font(mono(12)).contentShape(Rectangle())
+                .frame(width: p(v ? 40 : 55), height: p(v ? 52 : 28)).background(wait > 0 ? Color.acid : .clear)
+            }.font(mono(12 * s.pill)).contentShape(Rectangle())
         }.buttonStyle(.plain)
         .accessibilityLabel(T("Ping: %@ trabajando, %@ te esperan, %@ terminados", run, wait, done))
     }
@@ -243,10 +271,10 @@ struct Panel: View {
     var body: some View {
         let ps = s.projects
         if s.vertical {
-            VStack(spacing: 0) {
+            Cap(max: s.h, fill: true) { VStack(spacing: 0) {
                 HStack { name; Spacer(); HStack(spacing: 0) { Gear(s: s); Power(s: s) }.padding(.trailing, -4); Tools(s: s) }.padding(.horizontal, 12).frame(height: 30)
                 if ps.isEmpty { HLine(); empty.frame(height: 60) }
-                Fit(max: 480) { VStack(spacing: 0) { ForEach(ps) { p in
+                Fit(max: 480, flex: s.h != nil) { VStack(spacing: 0) { ForEach(ps) { p in
                     HLine(); header(p); HLine().opacity(0.5)
                     ForEach(p.sessions) { x in
                         Hover { s.select(x.id) } c: {
@@ -258,12 +286,12 @@ struct Panel: View {
                         }.overlay(alignment: .trailing) { StopButton(s: s, x: x).padding(.trailing, 6) }
                     }
                 } } }
-            }.font(ui(13)).frame(width: 340)
+            }.font(ui(13)).frame(width: s.w ?? 340) }
         } else {
             let w = ps.reduce(CGFloat(0)) { $0 + CGFloat(max(1, $1.sessions.count)) * 175 + 1 }
             HStack(spacing: 0) {
                 VStack(alignment: .leading) { HStack { name; Spacer(); HStack(spacing: 0) { Gear(s: s); Power(s: s) }.padding(.vertical, -4).padding(.trailing, -6) }; Spacer(); Tools(s: s).padding(.leading, -6) }.padding(.horizontal, 12).padding(.vertical, 10).frame(width: 144, alignment: .leading)
-                if ps.isEmpty { VLine(); empty.frame(width: 260) }
+                if ps.isEmpty { VLine(); empty.frame(width: s.w.map { $0 - 145 } ?? 260) }
                 ScrollView(.horizontal, showsIndicators: false) { LazyHStack(spacing: 0) { ForEach(ps) { p in
                     VLine()
                     VStack(spacing: 0) {
@@ -280,7 +308,7 @@ struct Panel: View {
                             }
                         }.frame(height: 87)
                     }.frame(width: CGFloat(max(1, p.sessions.count)) * 175)
-                } } }.frame(width: min(w, 880))
+                } } }.frame(width: ps.isEmpty ? 0 : s.w.map { $0 - 144 } ?? min(w, 880))
             }.font(ui(13)).frame(height: 112)
         }
     }
@@ -310,8 +338,8 @@ struct ProjectTerm: View {
     var body: some View {
         VStack(spacing: 0) {
             HStack { Text((cwd as NSString).lastPathComponent).foregroundStyle(Color.strong).lineLimit(1).help(cwd); Spacer(); Hover { s.project = nil } c: { Text(T("volver")).foregroundStyle(Color.dim).frame(height: 22) } }.padding(.horizontal, 12).frame(height: 30)
-            TermPane(s, cwd, width: s.vertical ? 560 : 704)
-        }.font(ui(13)).frame(width: s.vertical ? 560 : 704)
+            TermPane(s, cwd, width: s.w ?? (s.vertical ? 560 : 704), height: s.h.map { $0 - 57 })
+        }.font(ui(13)).frame(width: s.w ?? (s.vertical ? 560 : 704))
     }
 }
 
@@ -337,7 +365,7 @@ struct NewSession: View {
                 VLine(); Check(T("Sin restricciones"), free) { free.toggle(); plan = false }.help(T("Claude no pide permiso para nada. La primera vez te pide aceptarlo en la terminal"))
             }.frame(height: 34)
             HLine(); Btn(s.retry != nil ? T("Reintentar") : T("Abrir sin prompt")) { if let r = s.retry { r() } else { go("", []) } }.frame(height: 34)
-        }.font(ui(13)).frame(width: s.vertical ? 340 : 460)
+        }.font(ui(13)).frame(width: s.vertical ? max(340, s.w ?? 340) : s.w ?? 460)
     }
     func go(_ t: String, _ f: [URL]) { s.unsent["+" + cwd] = nil; s.start(t, in: cwd, plan: plan, free: free, files: f) }
 }
@@ -406,7 +434,7 @@ struct Config: View {
                 } else { Check(T("Elegir archivo…"), false, pick) }
             }.frame(height: 32)
             if let bad { Text(T("No se puede usar «%@»: macOS no lo reproduce o no se pudo copiar", bad)).foregroundStyle(Color.accent).fixedSize(horizontal: false, vertical: true).padding(.horizontal, 12).padding(.bottom, 8).frame(maxWidth: .infinity, alignment: .leading) }
-        }.font(ui(13)).frame(width: s.vertical ? 340 : 560).onDisappear { keys.stop() }
+        }.font(ui(13)).frame(width: s.vertical ? max(340, s.w ?? 340) : s.w ?? 560).onDisappear { keys.stop() }
     }
     @ViewBuilder func keyRow(_ a: HotKey.Action) -> some View {
         let on = keys.recording == a, k = s[a]
@@ -436,7 +464,7 @@ struct SizeButton: View {
     @ObservedObject var s: Store; var tint = Color.dim
     var body: some View {
         let n = s.big ? T("Reducir la lectura") : T("Ampliar la lectura")
-        Button { s.big.toggle() } label: {
+        Button { s.big.toggle(); s.size = .zero } label: {
             Image(systemName: s.big ? "arrow.down.right.and.arrow.up.left" : "arrow.up.left.and.arrow.down.right").font(.system(size: 11, weight: .medium)).foregroundStyle(tint).frame(width: 24, height: 22).contentShape(Rectangle())
         }.buttonStyle(.plain).help(n).accessibilityLabel(n)
     }
@@ -540,7 +568,9 @@ struct VoiceLine: View {
 struct Detail: View {
     @ObservedObject var s: Store; @ObservedObject var ts: Terminals; let x: Session
     init(s: Store, x: Session) { self.s = s; ts = s.terms; self.x = x }
-    var wide: CGFloat { s.big ? 640 : ts.shown.contains(x.cwd) ? 560 : 340 }
+    var wide: CGFloat { s.w ?? (s.big ? 640 : ts.shown.contains(x.cwd) ? 560 : 340) }
+    /// Con un alto elegido, la terminal se queda con algo menos de la mitad.
+    var termHigh: CGFloat? { s.h.map { max(90, ($0 * 0.45).rounded() - 27) } }
     var term: CGFloat { ts.shown.contains(x.cwd) ? 260 : 30 }
     var last: String {
         guard let l = x.last, !l.isEmpty else { return T("Aún no hay mensajes.") }
@@ -550,26 +580,26 @@ struct Detail: View {
     @State private var need: CGFloat = 0   // alto de lo que se está escribiendo
     var body: some View {
         if s.vertical {
-            VStack(spacing: 0) {
+            Cap(max: s.h, fill: true) { VStack(spacing: 0) {
                 HStack(spacing: 12) { HStack(spacing: 5) { Pending(s: s); Text(x.title).fontWeight(.medium).foregroundStyle(Color.strong).lineLimit(1) }; Spacer(minLength: 0); link(T("ir allí")) { s.open(x.id) }; ThemeButton(s: s).padding(.horizontal, -6); SizeButton(s: s).padding(.horizontal, -6); link(T("volver")) { s.back() } }.padding(.horizontal, 12).frame(height: 30)
                 HLine(); Facts([(T("agente"), x.agent.label), (T("repo"), x.repo), (T("estado"), x.st.word)], live: x.st == .run ? 2 : nil); HLine(); Tree(x: x)
-                Fit(max: s.big ? s.tall(minus: term + 170) : 260) { MarkdownView(last, cwd: x.cwd).padding(12) }.background(GridBG())
+                Fit(max: s.big ? s.tall(minus: term + 170) : 260, flex: s.h != nil) { MarkdownView(last, cwd: x.cwd).padding(12) }.background(GridBG())
                 if let n = x.notice { Text(n).foregroundStyle(Color.accent).padding(.horizontal, 12).padding(.bottom, 8).frame(maxWidth: .infinity, alignment: .leading) }
                 HLine(); Prompter(s: s, x: x, fill: false)
                 HLine(); AutoButton(s: s, id: x.id, boxed: true)
-                TermButton(ts: ts, cwd: x.cwd); TermPane(s, x.cwd, width: wide)
-            }.font(ui(13)).frame(width: wide)
+                TermButton(ts: ts, cwd: x.cwd); TermPane(s, x.cwd, width: wide, height: termHigh)
+            }.font(ui(13)).frame(width: wide) }
         } else {
-            VStack(spacing: 0) { HStack(spacing: 0) {
+            Cap(max: s.h, fill: true) { VStack(spacing: 0) { HStack(spacing: 0) {
                 VStack(alignment: .leading) { link("< " + T("volver"), .fg) { s.back() }; Spacer(); HStack(spacing: 6) { link(T("ir allí")) { s.open(x.id) }; ThemeButton(s: s).padding(.vertical, -4) }; Clock(since: x.since) }.padding(.horizontal, 12).padding(.vertical, 10).frame(width: 92, alignment: .leading)
                 VLine()
                 VStack(alignment: .leading, spacing: 6) {
                     HStack(spacing: 5) { Pending(s: s); Text(x.notice ?? x.title).foregroundStyle(x.notice == nil ? Color.dim : .accent).lineLimit(1); Spacer(minLength: 0); SizeButton(s: s).padding(.vertical, -4).padding(.trailing, -6) }
                     if x.tree != nil { TreeText(x: x) }
                     ScrollView { MarkdownView(last, cwd: x.cwd).onGeometryChange(for: CGFloat.self) { $0.size.height } action: { h = $0 } }
-                }.padding(.horizontal, 14).padding(.vertical, 10).frame(width: s.big ? 640 : 360).background(GridBG())
+                }.padding(.horizontal, 14).padding(.vertical, 10).frame(width: s.w.map { $0 - 344 } ?? (s.big ? 640 : 360)).background(GridBG())
                 VLine(); VStack(spacing: 0) { Prompter(s: s, x: x, fill: true) { need = $0 }; HLine(); AutoButton(s: s, id: x.id, boxed: true); TermButton(ts: ts, cwd: x.cwd) }.frame(width: 250)
-            }.frame(height: min(s.big ? s.tall(minus: term + 40) : 240, max(104, need + 59, h + (x.tree == nil ? 42 : 64)))); TermPane(s, x.cwd, width: s.big ? 984 : 704) }.font(ui(13))
+            }.frame(height: s.h != nil ? nil : min(s.big ? s.tall(minus: term + 40) : 240, max(104, need + 59, h + (x.tree == nil ? 42 : 64)))).frame(minHeight: s.h == nil ? nil : max(104, need + 59)); TermPane(s, x.cwd, width: s.w ?? (s.big ? 984 : 704), height: termHigh) }.font(ui(13)) }
         }
     }
     func link(_ t: String, _ c: Color = .dim, _ f: @escaping () -> Void) -> some View { Hover(act: f) { Text(t).foregroundStyle(c).fixedSize() } }
@@ -616,6 +646,7 @@ struct Card: View {
     @FocusState private var typing: Bool
     @State private var need: CGFloat = 0     // alto de lo que se está escribiendo
     @State private var real: CGFloat = 0     // alto medido del texto; 0 hasta el primer dibujo
+    @State private var seen: CGFloat = 0     // alto de la zona en la que se ve, en vertical
     var title: String { [T("Permiso"), T("Pregunta"), T("Plan")][r.kind == .permission ? 0 : r.kind == .question ? 1 : 2] }
     var qi: Int { s.answers[r.id]?.at ?? 0 }
     var picks: Set<String> { s.answers[r.id]?.picks[qi] ?? [] }
@@ -629,13 +660,18 @@ struct Card: View {
         let b = r.body; full = b.utf8.count; text0 = full > Self.cap ? String(b.prefix(Self.cap)) + "\n…" : b
     }
     var text: String { q?.text ?? text0 }
-    var cols: Int { s.big ? 84 : 41 }
-    var room: CGFloat { s.big ? s.tall(minus: s.vertical ? 200 : 40) : s.vertical ? 300 : 200 }
+    var cols: Int { s.w == nil ? (s.big ? 84 : 41) : Int((column - 28) / 7.4) }
+    /// Ancho del texto. En horizontal, lo que dejan el título y los botones.
+    var column: CGFloat {
+        guard let w = s.w else { return s.big ? 640 : s.vertical ? 340 : 330 }
+        return s.vertical ? w : max(240, w - 93 - (q.map { CGFloat($0.options.count + 1) * 119 - 1 } ?? (r.kind == .plan ? 236 : 212)))
+    }
+    var room: CGFloat { !s.vertical && s.h != nil ? s.h! : s.big ? s.tall(minus: s.vertical ? 200 : 40) : s.vertical ? 300 : 200 }
     /// Líneas que ocupa en pantalla, para avisar si no caben todas.
     var lines: Int { text.split(separator: "\n", omittingEmptySubsequences: false).reduce(0) { $0 + max(1, ($1.count + cols - 1) / cols) } }
     /// Tarjeta horizontal: lo que ocupa el texto, hasta el máximo.
     var high: CGFloat { draft != nil ? room : min(room, max(need == 0 ? 0 : need + (q?.multi == true || asking ? 35 : 0), r.kind == .question ? 92 : 104, (real > 0 ? real : CGFloat(lines) * 19.5) + 44)) }
-    var more: String? { if full > Self.cap { return T("Recortado: ve allí para leerlo entero") }; return draft == nil && real > room - (s.vertical ? 27 : 43) ? T("Hay más: desplaza para verlo todo") : nil }
+    var more: String? { if full > Self.cap { return T("Recortado: ve allí para leerlo entero") }; return draft == nil && (s.vertical && s.h != nil ? seen > 0 && real + 28 > seen + 1 : real > room - (s.vertical ? 27 : 43)) ? T("Hay más: desplaza para verlo todo") : nil }
 
     var body: some View {
         Group { if s.vertical { tall } else { wide } }.font(ui(13)).allowsHitTesting(armed)
@@ -652,10 +688,10 @@ struct Card: View {
         else { MarkdownView(text, size: 13, cwd: x.cwd).foregroundStyle(Color.strong) }
     }
     var tall: some View {
-        VStack(spacing: 0) {
+        Cap(max: s.h, fill: draft != nil) { VStack(spacing: 0) {
             HStack(spacing: 0) { Button { s.mode = .min } label: { HStack { Text(title); Spacer(); Text(count) }.fontWeight(.semibold).foregroundStyle(Color.onAcid).padding(.horizontal, 12).frame(height: 30).contentShape(Rectangle()) }.buttonStyle(.plain).help(T("Minimizar sin responder")); if several { Steps(s: s, r: r, at: qi) }; SizeButton(s: s, tint: .onAcid).padding(.trailing, 6) }.background(Color.acid)
             Facts([(T("agente"), x.agent.label), (T("repo"), x.repo), (T("sesión"), x.title)]); HLine(); Tree(x: x)
-            if draft != nil { message.padding(8).frame(height: room) } else { Fit(max: room) { message.onGeometryChange(for: CGFloat.self) { $0.size.height } action: { real = $0 }.padding(.horizontal, 12).padding(.vertical, 14) }.background(GridBG()) }
+            if draft != nil { message.padding(8).frame(height: s.h == nil ? room : nil).frame(minHeight: s.h == nil ? nil : 100) } else { Fit(max: room, flex: s.h != nil) { message.onGeometryChange(for: CGFloat.self) { $0.size.height } action: { real = $0 }.padding(.horizontal, 12).padding(.vertical, 14) }.onGeometryChange(for: CGFloat.self) { $0.size.height } action: { seen = $0 }.background(GridBG()) }
             HLine()
             if let more { Text(more).foregroundStyle(Color.accent).frame(height: 26); HLine() }
             if let q {
@@ -665,7 +701,7 @@ struct Card: View {
                     Field(placeholder: T("Otra respuesta"), focus: false, fill: false, keep: (s, s.field(r, qi))) { s.answer(r, $0, picked: false) }
                 }
             } else if r.kind == .plan { planActions } else { HStack(spacing: 0) { actions }.frame(height: 36); if r.automatic { HLine(); AutoButton(s: s, id: r.session).frame(height: 32) } }
-        }.frame(width: s.big ? 640 : 340)
+        }.frame(width: column) }
     }
     var wide: some View {
         HStack(spacing: 0) {
@@ -676,7 +712,7 @@ struct Card: View {
             VStack(alignment: .leading, spacing: 6) {
                 if draft != nil { message.padding(.leading, -5) } else { ScrollView { message.frame(maxWidth: .infinity, alignment: .leading).onGeometryChange(for: CGFloat.self) { $0.size.height } action: { real = $0 } } }
                 HStack { Text(more ?? "\(x.agent.label) / \(x.repo)\(x.tree.map { " / " + $0 } ?? "") / \(x.title)").foregroundStyle(more == nil ? Color.dim : .accent).lineLimit(1); Spacer(minLength: 0); SizeButton(s: s).padding(.vertical, -4).padding(.trailing, -6) }
-            }.padding(.horizontal, 14).padding(.vertical, 10).frame(width: s.big ? 640 : 330).background(GridBG())
+            }.padding(.horizontal, 14).padding(.vertical, 10).frame(width: column).background(GridBG())
             VLine()
             if let q {
                 ForEach(Array(q.options.enumerated()), id: \.offset) { i, o in option(i, o, q).frame(width: 118); VLine() }

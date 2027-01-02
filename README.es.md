@@ -13,7 +13,7 @@ Panel flotante para macOS que avisa cuando tus agentes (Claude Code y Codex) ter
     scripts/install.py --uninstall    # quita solo lo que añadió Ping
     scripts/update.sh                 # publica main en GitHub y actualiza la app instalada (si puedes escribir en el repositorio)
 
-Clic: abrir. Arrastrar: mover (junto a un borde cambia de orientación). Clic derecho: opciones y salir. «Ocultar» encoge el panel; el botón de encendido, junto a la tuerca, cierra Ping: deja de escuchar a los agentes hasta que abras `~/Applications/Ping.app` o vuelvas a iniciar sesión en el Mac. El sol o la luna, junto a «ir allí», cambia entre claro y oscuro.
+Clic: abrir. Arrastrar: mover (junto a un borde cambia de orientación). Arrastrar un borde o una esquina del panel, o una esquina de la pastilla: cambiar el tamaño; se guarda uno para vertical, otro para horizontal y otro para la pastilla, y «Tamaño automático», en el clic derecho, lo quita. Clic derecho: opciones y salir. «Ocultar» encoge el panel; el botón de encendido, junto a la tuerca, cierra Ping: deja de escuchar a los agentes hasta que abras `~/Applications/Ping.app` o vuelvas a iniciar sesión en el Mac. El sol o la luna, junto a «ir allí», cambia entre claro y oscuro.
 
 La tuerca del panel inicial abre la configuración: idioma de Ping (español o inglés, por defecto el del sistema; no cambia el de los agentes), sus dos colores y sonido del aviso: uno de macOS, un archivo tuyo (MP3, WAV, M4A, AIFF…) o ninguno. Del archivo se guarda una copia en `~/.ping/sound` y suenan 5 segundos como mucho. Los textos en inglés están en `Lang.swift`.
 

@@ -29,6 +29,9 @@ struct Session: Identifiable {
 
 struct Project: Identifiable { let id: String, name: String, sessions: [Session] }
 
+/// Borde o esquina de la ventana: x -1 izquierda, 1 derecha; y -1 abajo, 1 arriba.
+struct Grip: Equatable { var x = 0, y = 0 }
+
 @MainActor final class Store: ObservableObject {
     enum Mode { case min, card, panel }
     @Published var sessions: [String: Session] = [:]
@@ -56,6 +59,27 @@ struct Project: Identifiable { let id: String, name: String, sessions: [Session]
     /// Alto máximo del texto ampliado, dejando sitio en pantalla para lo demás.
     func tall(minus: CGFloat) -> CGFloat { max(240, min(720, (panel?.screen ?? NSScreen.main)?.visibleFrame.height ?? 800) - minus) }
     weak var panel: NSPanel?
+    /// Tamaño elegido arrastrando un borde, uno por orientación. 0 en un eje: el automático.
+    @Published private var tallSize = Store.stored("tallSize") { didSet { Self.save([tallSize.width, tallSize.height], "tallSize") } }
+    @Published private var wideSize = Store.stored("wideSize") { didSet { Self.save([wideSize.width, wideSize.height], "wideSize") } }
+    /// Escala de la pastilla.
+    @Published var pill = Lang.testing ? 1 : min(max(UserDefaults.standard.object(forKey: "pill") as? Double ?? 1, pills.lowerBound), pills.upperBound) { didSet { Self.save(pill, "pill") } }
+    static let pills = 0.8...2.5
+    @Published var grip: Grip?   // borde bajo el puntero
+    private static func stored(_ k: String) -> CGSize {
+        guard !Lang.testing, let a = UserDefaults.standard.array(forKey: k) as? [Double], a.count == 2 else { return .zero }
+        return .init(width: a[0], height: a[1])
+    }
+    var size: CGSize { get { vertical ? tallSize : wideSize } set { if vertical { tallSize = newValue } else { wideSize = newValue } } }
+    var least: CGSize { vertical ? .init(width: 320, height: 220) : .init(width: 560, height: 140) }
+    private var screen: CGSize { (panel?.screen ?? NSScreen.main)?.visibleFrame.size ?? .init(width: 1280, height: 800) }
+    /// Ancho y alto elegidos, sin salirse de la pantalla actual. Nil: automático.
+    var w: CGFloat? { size.width > 0 ? min(max(size.width, least.width), screen.width) : nil }
+    var h: CGFloat? { size.height > 0 ? min(max(size.height, least.height), screen.height) : nil }
+    /// La configuración, el formulario y la lista horizontal tienen el alto de su contenido.
+    var stretches: Bool { mode == .card || mode == .panel && !settings && creating == nil && (vertical || selected != nil || project != nil) }
+    var resized: Bool { mode == .min ? pill != 1 : size != .zero }
+    func unsize() { if mode == .min { pill = 1 } else { size = .zero } }
     var demoFiles: [URL] = []
     @Published var vertical = UserDefaults.standard.bool(forKey: "vertical") { didSet { UserDefaults.standard.set(vertical, forKey: "vertical") } }
     @Published var settings = false { didSet { if !settings { Picker.shared.close() } } }   // pantalla de configuración

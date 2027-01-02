@@ -17,7 +17,7 @@ def hook(ev, sid, **k):
 def freed(s, t=.3):
     s.settimeout(t)
     try: return bool(s.recv(4096))
-    except TimeoutError: return False
+    except (TimeoutError, socket.timeout): return False   # antes de Python 3.10 son distintos
 def till(f, t=4):
     end = time.time() + t
     while time.time() < end:

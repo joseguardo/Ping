@@ -115,6 +115,23 @@ import PingCore
                 if let e = NSEvent.keyEvent(with: .keyDown, location: .zero, modifierFlags: mods, timestamp: ProcessInfo.processInfo.systemUptime, windowNumber: w.windowNumber, context: nil, characters: t, charactersIgnoringModifiers: t, isARepeat: false, keyCode: enter ? 36 : 0) { w.sendEvent(e) }
             }
             return c.reply(Reply(stdout: Wire.text(["text": f.currentEditor()?.string ?? f.stringValue])))
+        case "drag":   // ratón de verdad sobre la ventana: desde un punto (negativo: desde el lado contrario) y cuánto se mueve
+            guard let w = s.panel as? PingPanel else { break }
+            if let v = m["vertical"] as? Bool { s.vertical = v }
+            if m["reset"] as? Bool == true { s.creating = nil; s.settings = false; s.unsize() }
+            if let p = m["from"] as? [Double], let d = m["by"] as? [Double] {
+                let a = NSPoint(x: p[0] < 0 ? w.frame.width + p[0] : p[0], y: p[1] < 0 ? w.frame.height + p[1] : p[1]), o = w.convertPoint(toScreen: a)
+                func send(_ t: NSEvent.EventType, _ k: Double) {
+                    w.pointer = { .init(x: o.x + d[0] * k, y: o.y + d[1] * k) }
+                    if let e = NSEvent.mouseEvent(with: t, location: a, modifierFlags: [], timestamp: ProcessInfo.processInfo.systemUptime, windowNumber: w.windowNumber, context: nil, eventNumber: 0, clickCount: 1, pressure: 1) { w.sendEvent(e) }
+                }
+                send(.leftMouseDown, 0)
+                if d != [0, 0] { send(.leftMouseDragged, 0.5); send(.leftMouseDragged, 1) }
+                // Suelta cuando ya se ha dibujado, como al arrastrar a mano.
+                DispatchQueue.main.asyncAfter(deadline: .now() + 0.15) { send(.leftMouseUp, 1) }
+            }
+            let f = w.frame, v = w.screen?.visibleFrame ?? .zero
+            return c.reply(Reply(stdout: Wire.text(["l": f.minX, "r": f.maxX, "b": f.minY, "t": f.maxY, "w": f.width, "h": f.height, "size": [s.size.width, s.size.height], "pill": s.pill, "screen": [v.width, v.height], "mode": "\(s.mode)"] as JSON)))
         case "sync": s.sync()
         case "config":
             var good = true
