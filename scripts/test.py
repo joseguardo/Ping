@@ -8,6 +8,18 @@ ENV = {**os.environ, "SHELL": "/bin/zsh", "ZDOTDIR": H, "PING_HOME": H, "PING_CL
 FAKE = H + "/claude-falso"; ENV["PING_CLAUDE_BIN"] = FAKE   # apunta sus argumentos, se registra como sesión y espera
 open(FAKE, "w").write("""#!/usr/bin/env python3
 import json, os, sys, time
+V = sys.argv[1:]; L = "%s/nube.jsonl"   # la nube: resume, crea la sesión o la trae, y lo apunta
+if "-p" in V or "--cloud" in V or "--teleport" in V:
+    k = "-p" if "-p" in V else V[0]; e = {"do": k, "args": V, "cwd": os.getcwd(), "bundle": os.environ.get("CCR_FORCE_BUNDLE"), "in": sys.stdin.read() if k == "-p" else ""}
+    open(L, "a").write(json.dumps(e) + "\\n")
+    F = os.path.dirname(L) + "/falla" + k
+    if k == "-p":
+        time.sleep(1.5)
+        if os.path.exists(F): sys.exit("sin saldo")
+        print(json.dumps({"is_error": False, "result": "TRASPASO de prueba"})); sys.exit()
+    if os.path.exists(F): print("Error: nube apagada"); sys.exit(1)
+    if k == "--cloud": print("Created cloud session: x\\nView: https://claude.ai/code/session_01Prueba99?from=cli&m=0\\nResume with: claude --teleport session_01Prueba99"); sys.exit()
+    time.sleep(30); sys.exit()
 json.dump({"pid": os.getpid(), "sessionId": "n1", "cwd": os.getcwd(), "name": "Nueva", "kind": "interactive", "entrypoint": "cli", "status": "idle", "statusUpdatedAt": time.time() * 1000}, open("%s/claude/sessions/7.json", "w"))
 json.dump({"cwd": os.getcwd(), "args": sys.argv[1:]}, open("args.tmp", "w")); os.rename("args.tmp", "args.json")
 import select, tty
@@ -17,7 +29,7 @@ try:
         if select.select([0], [], [], .2)[0]: open("%s/tecleado", "ab").write(os.read(0, 65536))
 except KeyboardInterrupt: pass
 print("\\x1b[?2004l", end="", flush=True)
-""" % (H, H)); os.chmod(FAKE, 0o755)
+""" % (H, H, H)); os.chmod(FAKE, 0o755)
 bad = 0
 def ok(n, c, x=""):
     global bad; bad += not c; print("ok  " if c else "FALLO", n, "" if c else x)
@@ -331,6 +343,56 @@ try:
     cmd("ui", vertical=False); time.sleep(.4); a = cmd("drag"); f = drag([-3, 3], [112, -28]); ok("pastilla: la esquina la escala, con sus proporciones", f["pill"] == 2 and near(f["w"], 2 * a["w"]) and near(f["h"], 2 * a["h"]) and f["mode"] == "min", (a, f))
     f = drag([-3, 3], [3000, -3000]); g = drag([-3, 3], [-3000, 3000]); ok("pastilla: entre 0,8 y 2,5", (f["pill"], g["pill"]) == (2.5, .8), (f, g)); cmd("drag", reset=True); time.sleep(.3)
     f = drag([-3, 3], [0, 0]); ok("pastilla: un clic en la esquina sigue abriendo", f["pill"] == 1 and f["mode"] == "panel", f); cmd("ui")
+    # La nube: el trabajo viaja en una rama, y la carpeta del usuario no cambia.
+    NG = os.path.realpath(H) + "/nube repo"; BARE = H + "/github.git"; LOG = H + "/nube.jsonl"; os.makedirs(NG + "/sub")
+    g = lambda *a, d=NG: subprocess.run(["git", "-c", "user.name=t", "-c", "user.email=t@t", *a], cwd=d, check=True, capture_output=True, text=True).stdout.strip()
+    subprocess.run(["git", "init", "-q", "--bare", BARE], check=True); g("init", "-q", "-b", "main"); put = lambda f, t: open(NG + "/" + f, "w").write(t)
+    calls = lambda k=None: [x for x in map(json.loads, open(LOG)) if k in (None, x["do"])] if os.path.exists(LOG) else []
+    refs = lambda: g("for-each-ref", "--format=%(refname:short)", d=BARE).split()
+    def cloud(do, sid="c9", **k): return cmd("cloud", sid, do=do, **k)
+    def until(f, sid="c9", n=12):
+        t = time.time()
+        while time.time() < t + n:
+            x = cloud("", sid)
+            if f(x): break
+            time.sleep(.1)
+        return x
+    def checked(sid="c9"): cloud("check", sid); return until(lambda x: x["step"] != "checking", sid)
+    idle = lambda sid, d: (end(hook("claude", "UserPromptSubmit", sid, prompt="Arreglar el menú", cwd=d)), hook("claude", "Stop", sid, cwd=d))[1]
+    FREE = H + "/suelta"; os.makedirs(FREE); w0 = idle("c8", FREE); x = checked("c8"); ok("nube: fuera de git no envía y lo dice", "no es un repositorio" in x["step"] and not calls(), x); cloud("cancel")
+    w1 = idle("c9", NG); x = checked(); ok("nube: sin commits no envía y lo dice", "ningún commit" in x["step"], x)
+    put("a.txt", "uno\n"); put("b ñ.txt", "b\n"); put(".gitignore", "secreto\n"); g("add", "."); g("commit", "-qm", "1"); x = checked(); ok("nube: sin GitHub no envía y lo dice", "GitHub" in x["step"] and not calls(), x)
+    g("config", "user.name", "t"); g("config", "user.email", "t@t"); g("remote", "add", "origin", "https://github.com/t/repo.git"); g("config", "url." + BARE + ".insteadOf", "https://github.com/t/repo.git"); g("push", "-q", "-u", "origin", "main")
+    x = checked(); ok("nube: repo limpio, nada nuevo", (x["step"], x["changed"], x["untracked"], x["ahead"], x["repo"], x["open"]) == ("ready", [], [], 0, "t/repo", "no"), x)
+    open(H + "/publico", "w").close(); ok("nube: avisa si el repo es público", checked()["open"] == "si"); os.remove(H + "/publico")
+    put("c.txt", "c\n"); g("add", "."); g("commit", "-qm", "2"); put("a.txt", "dos\n"); os.remove(NG + "/b ñ.txt"); put("d.txt", "d\n"); g("add", "d.txt"); put("nuevo sí.txt", "n\n"); put("sub/no.txt", "x\n"); put("secreto", "s\n")
+    snap = lambda: (g("status", "--porcelain", "-uall"), subprocess.run(["shasum", NG + "/.git/index"], capture_output=True, text=True).stdout, g("rev-parse", "HEAD"), g("branch", "--show-current"), g("stash", "list")); before = snap()
+    x = checked(); ok("nube: enseña lo que sale y lo que se queda", x["changed"] == ["a.txt", "b ñ.txt", "d.txt"] and x["untracked"] == ["nuevo sí.txt", "sub/no.txt"] and x["ahead"] == 1, x)
+    time.sleep(.5); ok("nube: sin aceptar no sale nada", not calls() and refs() == ["main"], (calls(), refs()))
+    open(H + "/falla-p", "w").close(); cloud("ship"); x = until(lambda x: "failed" in x["step"]); ok("nube: si falla el resumen no sube nada", "sin saldo" in x["step"] and refs() == ["main"] and not calls("--cloud") and snap() == before and x["away"] == [], x); os.remove(H + "/falla-p")
+    open(BARE + "/hooks/pre-receive", "w").write("#!/bin/sh\nexit 1\n"); os.chmod(BARE + "/hooks/pre-receive", 0o755); checked(); cloud("ship"); x = until(lambda x: "failed" in x["step"])
+    ok("nube: si GitHub rechaza la rama no crea la sesión", "GitHub no ha aceptado" in x["step"] and not calls("--cloud") and snap() == before and cmd("st", "c9")["st"] == "done", x); os.remove(BARE + "/hooks/pre-receive")
+    os.remove(LOG); checked(); cloud("tick", text="nuevo sí.txt"); cloud("ship2"); t = time.time(); end(hook("claude", "UserPromptSubmit", "otra", prompt="x")); ok("nube: mientras envía, Ping responde", time.time() - t < 1 and cmd("st", "otra")["st"] == "run", time.time() - t)
+    x = until(lambda x: x["away"]); a = (x["away"] or [{}])[0]; c = calls("--cloud"); time.sleep(.5)
+    ok("nube: dos clics crean una sola sesión", len(calls("--cloud")) == len(calls("-p")) == 1 and len(cloud("")["away"]) == 1, calls()); ok("nube: apunta la sesión creada", a.get("id") == "session_01Prueba99" and a["url"] == "https://claude.ai/code/session_01Prueba99" and a["branch"].startswith("ping/arreglar-el-menu-") and "Sigue en la nube" in x["notice"], x)
+    b = a["branch"]; ok("nube: la rama lleva lo enseñado y nada más", g("diff", "--name-status", "--no-renames", "main", b, d=BARE).split("\n") == ["M\ta.txt", 'D\t"b \\303\\261.txt"', "A\td.txt", 'A\t"nuevo s\\303\\255.txt"'] or set(g("-c", "core.quotepath=off", "diff", "--name-only", "--no-renames", "main", b, d=BARE).split("\n")) == {"a.txt", "b ñ.txt", "c.txt", "d.txt", "nuevo sí.txt"}, g("-c", "core.quotepath=off", "diff", "--name-status", "main", b, d=BARE))
+    ok("nube: la carpeta, el índice y la rama siguen igual", snap() == before, (before, snap())); ok("nube: no toca main", g("rev-parse", "main", d=BARE) == g("rev-parse", "HEAD~1"))
+    p = c[0]["args"][1]; ok("nube: se crea en la carpeta de la rama y sin paquete", c[0]["cwd"] == os.path.realpath(a["tree"]) and c[0]["bundle"] is None and g("branch", "--show-current", d=a["tree"]) == b, c)
+    ok("nube: el prompt lleva el resumen, la rama y lo que se queda", "TRASPASO de prueba" in p and b in p and "https://github.com/t/repo" in p and "sub/no.txt" in p and "nuevo sí.txt" not in p, p)
+    q = calls("-p")[0]; ok("nube: el resumen no toca la conversación", all(f in q["args"] for f in ("--fork-session", "--no-session-persistence")) and q["args"][-2:] == ["--tools", ""] and "handoff" in q["in"], q)
+    ok("nube: sale en su proyecto", {"id": NG, "away": 1} in cloud("")["groups"], cloud("")["groups"])
+    end(hook("claude", "UserPromptSubmit", "c9", prompt="x", cwd=NG)); x = cloud("check"); ok("nube: trabajando no se envía y lo dice", x["step"] == "" and "Espera" in x["notice"], x); w2 = hook("claude", "PermissionRequest", "c9", **{**BASH, "cwd": NG}); x = cloud("check"); ok("nube: con un permiso pendiente tampoco", x["step"] == "" and len(calls("-p")) == 1, x); cmd("deny", "c9"); end(w2)
+    end(hook("claude", "SessionEnd", "c9")); ok("nube: sigue en la lista al cerrar la sesión local", len(cloud("")["away"]) == 1)
+    A.terminate(); A.wait(); A = app(); x = cloud(""); ok("nube: sigue en la lista al reiniciar Ping", [(i["id"], i["url"]) for i in x["away"]] == [(a["id"], a["url"])], x)
+    K = H + "/clon"; subprocess.run(["git", "clone", "-q", "-b", b, BARE, K], check=True, capture_output=True); open(K + "/nube.txt", "w").write("hecho\n"); g("add", ".", d=K); g("commit", "-qm", "nube", d=K); g("push", "-q", d=K)
+    cloud("back", a["id"]); t = time.time()
+    while time.time() < t + 8 and not calls("--teleport"): time.sleep(.1)
+    c = calls("--teleport"); ok("nube: traer abre la conversación en la carpeta de la rama", [(i["args"], i["cwd"]) for i in c] == [(["--teleport", a["id"]], os.path.realpath(a["tree"]))], c); ok("nube: traer descarga lo hecho allí sin tocar tu carpeta", os.path.exists(a["tree"] + "/nube.txt") and snap() == before)
+    cmd("startterm", cwd=a["tree"], close=True); g("push", "-q", "origin", "--delete", b); cloud("back", a["id"]); x = until(lambda x: x["away"][0]["note"] not in ("", "Trayendo…")); ok("nube: si no se puede traer, lo dice y no la pierde", "No se ha podido traer" in x["away"][0]["note"] and len(calls("--teleport")) == 1, x)
+    x = cloud("forget", a["id"]); ok("nube: quitar de la lista no borra la carpeta", x["away"] == [] and os.path.exists(a["tree"] + "/nube.txt"), x)
+    w3 = idle("c9", NG); open(H + "/falla--cloud", "w").close(); checked(); cloud("ship"); x = until(lambda x: "No se ha creado" in x["notice"], n=20); ok("nube: si Claude no la crea, lo dice y enseña su terminal", x["away"] == [] and "nube apagada" in cmd("startterm", cwd=x["project"])["text"] and snap() == before, x); cmd("startterm", cwd=x["project"], close=True)
+    for i in ("c8", "c9", "otra"): end(hook("claude", "SessionEnd", i))
+    for w in (w0, w1, w3): end(w)
     p = hook("claude", "PermissionRequest", "z", **BASH); big = hook("claude", "PermissionRequest", "big", tool_name="Bash", tool_input={"command": "x" * 3_000_000}); t = time.time()
     while cmd("st")["all"] < 2 and time.time() < t + 8: time.sleep(.05)
     t1 = time.time() - t; cmd("st"); ok(f"petición de 3 MB (llega en {t1:.1f} s)", len(cmd("st", "big")["body"]) == 3_000_000)

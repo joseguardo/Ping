@@ -35,6 +35,7 @@ The installer copies the app to `~/Applications`, so you can open it from Launch
 - Takes dictation with ⌃⌥D from any app, in Spanish or English. Tap to start and stop, or hold while you speak. The text goes to the field on screen or your latest session, and waits for Return. Settings has the language, the shortcut and an option to send 3 seconds after you stop. Audio is transcribed on your Mac.
 - Lets you answer permission requests, questions and plans. You can edit a plan before approving it.
 - Opens new Claude sessions, and terminals in the same folder as a session.
+- Continues a Claude session in Anthropic's cloud, so it keeps going with the Mac closed and you follow it in the Claude phone app. Ping shows what will be sent, pushes it to a new `ping/…` branch and can bring the session back later. Your folder doesn't change.
 - Attaches files and screenshots.
 - Lets you choose its two colours, background and accent, for dark and light mode.
 - Works in English and Spanish.
@@ -45,6 +46,7 @@ The installer copies the app to `~/Applications`, so you can open it from Launch
 - If Ping is closed, your agents ask you in their usual place.
 - In VS Code, `+` opens a new Claude tab ready for your prompt. ⌥-click it to write the prompt in Ping or choose the mode.
 - Messages to a session open in VS Code are pasted into it, and you press Return. This replaces what's on your clipboard. If Ping can't paste, it tells you to press ⌘V.
+- Sending a session to the cloud needs a GitHub repository that the [Claude GitHub App](https://github.com/apps/claude) can write to. Claude gets a summary of the conversation, not all of it. In a public repository, anyone can see the branch.
 - Codex support is less tested than Claude Code. See [TODO.md](TODO.md) (in Spanish).
 
 ## Contributing

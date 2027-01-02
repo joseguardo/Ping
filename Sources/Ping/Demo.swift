@@ -3,7 +3,7 @@ import Foundation
 import PingCore
 
 @MainActor enum Demo {
-    static let scenes = ["idle", "run", "wait", "ask", "asks", "plan", "long", "done", "panel", "detail", "empty", "md", "mdplan", "files", "md2", "term", "projterm", "new", "planedit", "auto", "settings", "working", "voice", "count"]
+    static let scenes = ["idle", "run", "wait", "ask", "asks", "plan", "long", "done", "panel", "detail", "empty", "md", "mdplan", "files", "md2", "term", "projterm", "new", "planedit", "auto", "settings", "working", "voice", "count", "cloud", "cloudsend", "cloudfail"]
     static func load(_ s: Store, _ n: String) {
         func mk(_ id: String, _ a: Agent, _ name: String, _ repo: String, _ st: St, _ sec: Double, _ last: String) -> Session {
             Session(id: id, agent: a, name: name, cwd: "/x/" + repo, st: st, since: Date(timeIntervalSinceNow: -sec), last: last)
@@ -62,6 +62,13 @@ import PingCore
         default: s.requests = []
         }
         s.mode = ["wait", "ask", "asks", "plan", "long", "mdplan", "planedit"].contains(n) ? .card : ["panel", "detail", "empty", "md", "files", "md2", "term", "projterm", "new", "settings", "working", "voice", "count"].contains(n) ? .panel : .min
+        s.away = n == "cloud" ? [Away(id: "session_demo", title: "Dark mode", cwd: "/x/web", tree: "/x/web-cloud", branch: "ping/dark-mode-3f9a1c", repo: "acme/web", date: Date())] : []
+        s.sending = nil
+        if n.hasPrefix("cloudsend") || n == "cloudfail" {
+            let c = Cargo(root: "/x/web", head: "", repo: "acme/web", changed: ["src/icons/index.ts", "src/theme/light.css"], untracked: ["src/icons/new/calendar.svg", "notes.txt"], ahead: 2, open: true)
+            s.sending = Sending(id: "4", step: n == "cloudfail" ? .failed(T("Hace falta que «origin» sea un repositorio de GitHub")) : .ready, cargo: c, picked: ["src/icons/new/calendar.svg"])
+        }
+        if n.hasPrefix("cloud") { s.mode = .panel }
         if n == "auto" { s.sessions["4"]?.auto = true; s.mode = .panel }
         s.settings = n == "settings"
         s.creating = n == "new" ? "/x/web" : nil
@@ -78,11 +85,27 @@ import PingCore
     /// Órdenes para scripts/test.py. Solo existen con PING_TEST=1.
     static func command(_ s: Store, _ t: String, _ m: JSON, _ c: Call) {
         let id = m["session"] as? String ?? "", r = s.requests.first { $0.session == id }
+        func reply(_ t: String) { c.reply(Reply(stdout: t)) }
+        func far(_ s: Store) -> [JSON] { s.away.map { ["id": $0.id, "branch": $0.branch, "tree": $0.tree, "cwd": $0.cwd, "url": $0.url.absoluteString, "note": $0.note ?? ""] } }
         switch t {
         case "allow": if let r { s.resolve(r, r.allow()) }
         case "always": if let r { s.resolve(r, r.allow(always: true)) }
         case "auto": s.auto(id, m["on"] as? Bool ?? true)
         case "stop": s.stop(id)
+        case "cloud":
+            switch m["do"] as? String {
+            case "check": s.toCloud(id)
+            case "tick": s.tick(m["text"] as? String ?? "")
+            case "ship": s.unsent["cloud" + id] = (m["text"] as? String ?? "", []); s.ship()
+            case "ship2": s.ship(); s.ship()
+            case "back": s.bringBack(id)
+            case "forget": s.forget(id)
+            case "cancel": s.sending = nil
+            default: break
+            }
+            let q = s.sending, c = q?.cargo
+            return c.map { c in Wire.text(["step": "\(q!.step)", "changed": c.changed, "untracked": c.untracked, "ahead": c.ahead, "repo": c.repo, "open": c.open.map { $0 ? "si" : "no" } ?? "?", "notice": s.sessions[id]?.notice ?? "", "away": far(s), "project": s.project ?? ""] as JSON) }.map { reply($0) }
+                ?? reply(Wire.text(["step": "", "notice": s.sessions[id]?.notice ?? "", "away": far(s), "project": s.project ?? "", "groups": s.projects.map { ["id": $0.id, "away": $0.away.count] as JSON }] as JSON))
         case "quit": s.terms.quit(); return
         case "deny": if let r { s.resolve(r, r.deny()) }
         case "editplan": if let r { s.resolve(r, r.approve(plan: m["text"] as? String ?? "")) }

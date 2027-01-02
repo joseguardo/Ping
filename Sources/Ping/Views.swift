@@ -212,7 +212,7 @@ struct Root: View {
     }
     @ViewBuilder var content: some View {
         if s.mode == .card, let r = s.requests.first { Card(s: s, r: r, x: s.sessions[r.session] ?? Session(id: r.session, agent: r.agent)).id(r.id) }
-        else if s.mode == .panel { if s.settings { Config(s: s) } else if let c = s.creating { NewSession(s: s, cwd: c).id(c) } else if let id = s.selected, let x = s.sessions[id] { Detail(s: s, x: x).id(id) } else if let p = s.project { ProjectTerm(s: s, cwd: p).id(p) } else { Panel(s: s) } }
+        else if s.mode == .panel { if s.settings { Config(s: s) } else if let m = s.sending { CloudSend(s: s, m: m).id(m.id) } else if let c = s.creating { NewSession(s: s, cwd: c).id(c) } else if let id = s.selected, let x = s.sessions[id] { Detail(s: s, x: x).id(id) } else if let p = s.project { ProjectTerm(s: s, cwd: p).id(p) } else { Panel(s: s) } }
         else { Mini(s: s) }
     }
 }
@@ -285,10 +285,11 @@ struct Panel: View {
                             }.padding(.leading, 12).padding(.trailing, 34).frame(height: 48)
                         }.overlay(alignment: .trailing) { StopButton(s: s, x: x).padding(.trailing, 6) }
                     }
+                    ForEach(p.away) { a in AwayRow(s: s, a: a) }
                 } } }
             }.font(ui(13)).frame(width: s.w ?? 340) }
         } else {
-            let w = ps.reduce(CGFloat(0)) { $0 + CGFloat(max(1, $1.sessions.count)) * 175 + 1 }
+            let w = ps.reduce(CGFloat(0)) { $0 + CGFloat(max(1, $1.sessions.count + $1.away.count)) * 175 + 1 }
             HStack(spacing: 0) {
                 VStack(alignment: .leading) { HStack { name; Spacer(); HStack(spacing: 0) { Gear(s: s); Power(s: s) }.padding(.vertical, -4).padding(.trailing, -6) }; Spacer(); Tools(s: s).padding(.leading, -6) }.padding(.horizontal, 12).padding(.vertical, 10).frame(width: 144, alignment: .leading)
                 if ps.isEmpty { VLine(); empty.frame(width: s.w.map { $0 - 145 } ?? 260) }
@@ -306,8 +307,9 @@ struct Panel: View {
                                     }.padding(.horizontal, 12).padding(.vertical, 9).frame(width: 175, height: 87, alignment: .leading)
                                 }.overlay(alignment: .bottomTrailing) { StopButton(s: s, x: x).padding(.trailing, 6).padding(.bottom, 5) }
                             }
+                            ForEach(p.away) { a in AwayRow(s: s, a: a) }
                         }.frame(height: 87)
-                    }.frame(width: CGFloat(max(1, p.sessions.count)) * 175)
+                    }.frame(width: CGFloat(max(1, p.sessions.count + p.away.count)) * 175)
                 } } }.frame(width: ps.isEmpty ? 0 : s.w.map { $0 - 144 } ?? min(w, 880))
             }.font(ui(13)).frame(height: 112)
         }
@@ -368,6 +370,63 @@ struct NewSession: View {
         }.font(ui(13)).frame(width: s.vertical ? max(340, s.w ?? 340) : s.w ?? 460)
     }
     func go(_ t: String, _ f: [URL]) { s.unsent["+" + cwd] = nil; s.start(t, in: cwd, plan: plan, free: free, files: f) }
+}
+/// Qué va a salir del Mac, antes de que salga.
+struct CloudSend: View {
+    @ObservedObject var s: Store; let m: Sending
+    var body: some View {
+        let c = m.cargo
+        VStack(spacing: 0) {
+            HStack { Text(T("Seguir en la nube")).fontWeight(.medium).foregroundStyle(Color.strong); Spacer(); if !m.busy { Hover { s.sending = nil } c: { Text(T("volver")).foregroundStyle(Color.dim).frame(height: 22) } } }.padding(.horizontal, 12).frame(height: 30)
+            HLine(); Facts([(T("sesión"), s.sessions[m.id]?.title ?? ""), ("GitHub", c.repo.isEmpty ? "…" : c.repo)]).help(c.repo); HLine()
+            switch m.step {
+            case .checking: say(T("Mirando qué hay que enviar…"), .dim)
+            case let .working(t): say(t, .fg)
+            case let .failed(t): say(t, .accent); say(T("No ha cambiado nada en tu carpeta."), .dim); HLine(); Btn(T("Reintentar")) { s.toCloud(m.id) }.frame(height: 34)
+            case .ready:
+                if c.open != false { say(c.open == true ? T("Este repositorio es público: cualquiera podrá ver lo que envíes.") : T("No he podido saber si el repositorio es público. Si lo es, cualquiera podrá ver lo que envíes."), .accent); HLine() }
+                Fit(max: 190) { VStack(alignment: .leading, spacing: 0) {
+                    head(T("Se sube a una rama nueva de GitHub"))
+                    if c.ahead > 0 { item(c.ahead == 1 ? T("1 commit sin subir") : T("%@ commits sin subir", c.ahead)) }
+                    ForEach(c.changed, id: \.self) { item($0) }
+                    if c.ahead == 0, c.changed.isEmpty { item(T("Nada nuevo: ya está todo en GitHub")) }
+                    if !c.untracked.isEmpty {
+                        head(T("Archivos nuevos: marca los que quieras enviar"))
+                        ForEach(c.untracked, id: \.self) { f in Check(f, m.picked.contains(f)) { s.tick(f) }.frame(height: 24).help(f) }
+                    }
+                } }
+                HLine(); Input(placeholder: T("Qué debe hacer allí (opcional)"), focus: false, fill: false, attach: nil, keep: (s, "cloud" + m.id)) { t, _ in s.unsent["cloud" + m.id] = (t, []); s.ship() }
+                Text(T("Claude recibe un resumen de la conversación, no la conversación entera.")).foregroundStyle(Color.dim).fixedSize(horizontal: false, vertical: true).padding(.horizontal, 12).padding(.bottom, 8).frame(maxWidth: .infinity, alignment: .leading)
+                HLine(); Btn(T("Enviar a la nube"), accent: true) { s.ship() }.frame(height: 34)
+            }
+        }.font(ui(13)).frame(width: s.vertical ? max(340, s.w ?? 340) : s.w ?? 460)
+    }
+    func say(_ t: String, _ c: Color) -> some View { Text(t).foregroundStyle(c).fixedSize(horizontal: false, vertical: true).textSelection(.enabled).padding(.horizontal, 12).padding(.vertical, 10).frame(maxWidth: .infinity, alignment: .leading) }
+    func head(_ t: String) -> some View { Text(t).font(ui(11)).foregroundStyle(Color.dim).padding(.horizontal, 12).frame(maxWidth: .infinity, minHeight: 24, alignment: .leading).background(Color.head) }
+    func item(_ t: String) -> some View { Text(t).lineLimit(1).truncationMode(.middle).padding(.horizontal, 12).frame(height: 24).help(t) }
+}
+/// Una sesión que sigue en la nube: se abre en claude.ai o se trae al Mac. Ping no sabe si está trabajando.
+struct AwayRow: View {
+    @ObservedObject var s: Store; let a: Away
+    var body: some View {
+        if s.vertical {
+            HStack(spacing: 8) { text; Spacer(minLength: 0); buttons }.padding(.leading, 12).padding(.trailing, 6).frame(height: 48)
+        } else {
+            VStack(alignment: .leading, spacing: 0) { text; Spacer(); HStack(spacing: 0) { Spacer(minLength: 0); buttons } }.padding(.leading, 12).padding(.trailing, 6).padding(.top, 9).padding(.bottom, 5).frame(width: 175, height: 87, alignment: .leading)
+        }
+    }
+    var text: some View {
+        VStack(alignment: .leading, spacing: 2) {
+            HStack(spacing: 5) { Image(systemName: "cloud").font(.system(size: 11)).foregroundStyle(Color.accent); Text(a.title).fontWeight(.medium).foregroundStyle(Color.strong).lineLimit(1) }
+            Text(a.note ?? T("en la nube")).foregroundStyle(a.note == nil ? Color.dim : .accent).lineLimit(1)
+        }.help((a.note.map { $0 + "\n" } ?? "") + a.title + "\n" + a.repo + " · " + a.branch).accessibilityElement(children: .combine)
+    }
+    @ViewBuilder var buttons: some View {
+        small(T("abrir")) { if !s.demo { NSWorkspace.shared.open(a.url) } }.help(T("Abrir en claude.ai"))
+        small(T("traer")) { s.bringBack(a.id) }.help(T("Traer al Mac: descarga la rama en su propia carpeta y abre allí la conversación"))
+        Hover { s.forget(a.id) } c: { Image(systemName: "xmark").font(.system(size: 9, weight: .medium)).foregroundStyle(Color.dim).frame(width: 22, height: 22) }.help(T("Quitar de la lista. No borra la sesión, la rama ni la carpeta")).accessibilityLabel(T("Quitar %@", a.title))
+    }
+    func small(_ t: String, _ act: @escaping () -> Void) -> some View { Hover(act: act) { Text(t).foregroundStyle(Color.fg).fixedSize().padding(.horizontal, 6).frame(height: 22) } }
 }
 struct Check: View {
     let t: String, on: Bool, pair: Pair?, act: () -> Void
@@ -480,11 +539,12 @@ struct Field: View {
 struct Prompter: View {
     @ObservedObject var s: Store; let x: Session, fill: Bool
     var grow: (CGFloat) -> Void = { _ in }
-    var body: some View { Input(placeholder: T("Escribe un prompt"), focus: s.popped != x.id, fill: fill, attach: (s, x.cwd, { s.sessions[x.id]?.notice = $0 }), keep: (s, x.id), grow: grow) { t, f in s.send(t, to: x.id, files: f) } }
+    var body: some View { Input(placeholder: fill ? T("Escribe aquí") : T("Escribe un prompt"), focus: s.popped != x.id, fill: fill, attach: (s, x.cwd, { s.sessions[x.id]?.notice = $0 }), keep: (s, x.id), grow: grow, cloud: x.agent == .claude ? { s.toCloud(x.id) } : nil) { t, f in s.send(t, to: x.id, files: f) } }
 }
 struct Input: View {
     let placeholder: String, focus: Bool, fill: Bool, attach: (s: Store, cwd: String, note: (String) -> Void)?, keep: (s: Store, key: String)
     var grow: (CGFloat) -> Void = { _ in }   // alto que necesita, para que la tarjeta horizontal no lo corte
+    var cloud: (() -> Void)?   // llevar la sesión a la nube: solo abre la pantalla que enseña qué se envía
     let send: (String, [URL]) -> Void
     @State private var t = ""
     @State private var files: [URL] = []
@@ -504,6 +564,7 @@ struct Input: View {
                     MicButton(s: keep.s, v: voice, id: me)
                     if let a = attach {
                         IconButton(icon: "paperclip", name: T("Adjuntar archivo")) { Files.pick(from: a.cwd, over: a.s.panel) { add($0); on = true } }
+                        if let cloud { IconButton(icon: "cloud", name: T("Seguir en la nube: continúa con el Mac cerrado y la ves en la app de Claude del móvil")) { cloud() } }
                         IconButton(icon: "camera.viewfinder", name: T("Capturar pantalla: arrastra para elegir la zona, o pulsa Espacio para una ventana")) {
                             Files.capture(hiding: a.s.panel) { r in
                                 switch r {

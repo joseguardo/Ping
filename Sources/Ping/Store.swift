@@ -27,7 +27,7 @@ struct Session: Identifiable {
     var title: String { name.isEmpty ? repo : name }
 }
 
-struct Project: Identifiable { let id: String, name: String, sessions: [Session] }
+struct Project: Identifiable { let id: String, name: String, sessions: [Session]; var away: [Away] = [] }
 
 /// Borde o esquina de la ventana: x -1 izquierda, 1 derecha; y -1 abajo, 1 arriba.
 struct Grip: Equatable { var x = 0, y = 0 }
@@ -46,6 +46,8 @@ struct Grip: Equatable { var x = 0, y = 0 }
     private(set) var quiet = false
     @Published var project: String?   // terminal abierta desde la cabecera de un proyecto
     @Published var creating: String? { didSet { note = nil; retry = nil } }  // carpeta de la sesión que se está creando
+    @Published var sending: Sending?   // sesión que se está enviando a la nube
+    @Published var away: [Away] = [] { didSet { if !demo { Away.save(away) } } }   // sesiones que siguen en la nube
     @Published var opening: String?   // carpeta que VS Code está abriendo para una sesión nueva
     @Published var note: String?      // aviso del formulario de sesión nueva
     var retry: (() -> Void)?
@@ -77,7 +79,7 @@ struct Grip: Equatable { var x = 0, y = 0 }
     var w: CGFloat? { size.width > 0 ? min(max(size.width, least.width), screen.width) : nil }
     var h: CGFloat? { size.height > 0 ? min(max(size.height, least.height), screen.height) : nil }
     /// La configuración, el formulario y la lista horizontal tienen el alto de su contenido.
-    var stretches: Bool { mode == .card || mode == .panel && !settings && creating == nil && (vertical || selected != nil || project != nil) }
+    var stretches: Bool { mode == .card || mode == .panel && !settings && creating == nil && sending == nil && (vertical || selected != nil || project != nil) }
     var resized: Bool { mode == .min ? pill != 1 : size != .zero }
     func unsize() { if mode == .min { pill = 1 } else { size = .zero } }
     var demoFiles: [URL] = []
@@ -103,7 +105,7 @@ struct Grip: Equatable { var x = 0, y = 0 }
     var spoken = (Lang.testing ? nil : UserDefaults.standard.string(forKey: "spoken").flatMap(Tongue.init)) ?? (Lang.now == .es ? .es : .en) { didSet { Self.save(spoken.rawValue, "spoken") } }
     /// Lo dictado a una sesión se envía solo tras una cuenta atrás.
     @Published var autosend = Lang.testing ? false : UserDefaults.standard.bool(forKey: "autosend") { didSet { Self.save(autosend, "autosend") } }
-    init() { voice.store = self }
+    init() { voice.store = self; if !CommandLine.arguments.contains(where: { $0 == "--demo" || $0 == "--shots" }) { away = Away.load() } }
     private(set) var playing: NSSound?
     static let own = "/", soundDir = Paths.home + "/sound"
     static let tones = ((try? FileManager.default.contentsOfDirectory(atPath: "/System/Library/Sounds")) ?? []).filter { $0.hasSuffix(".aiff") }.map { ($0 as NSString).deletingPathExtension }.sorted()
@@ -155,10 +157,12 @@ struct Grip: Equatable { var x = 0, y = 0 }
     var projects: [Project] {
         var g = Dictionary(grouping: list, by: \.project)
         for c in terms.all.keys where !sessions.values.contains(where: { $0.cwd == c }) { let p = Place.project(c); if g[p] == nil { g[p] = [] } }
+        let far = Dictionary(grouping: away) { Place.project($0.cwd) }
+        for p in far.keys where g[p] == nil { g[p] = [] }
         let names = Dictionary(grouping: g.keys) { ($0 as NSString).lastPathComponent }
         return g.map { p, l in
             let n = (p as NSString).lastPathComponent, up = ((p as NSString).deletingLastPathComponent as NSString).lastPathComponent
-            return Project(id: p, name: p.isEmpty ? T("sin carpeta") : names[n]!.count > 1 ? "\(up)/\(n)" : n, sessions: l)
+            return Project(id: p, name: p.isEmpty ? T("sin carpeta") : names[n]!.count > 1 ? "\(up)/\(n)" : n, sessions: l, away: far[p] ?? [])
         }.sorted {
             let a = $0.sessions.contains { $0.st == .wait }, b = $1.sessions.contains { $0.st == .wait }
             if a != b { return a }
@@ -249,7 +253,7 @@ struct Grip: Equatable { var x = 0, y = 0 }
     }
     /// Si la sesión acaba de terminar y Ping está minimizado, abre su hilo. `reload`: no lo contó un hook, así que el mensaje se lee del disco.
     private func ended(_ id: String, _ was: St?, reload: Bool = false) {
-        guard let s = sessions[id], s.st == .done, was != .done, mode == .min, !quiet, creating == nil, !settings else { return }
+        guard let s = sessions[id], s.st == .done, was != .done, mode == .min, !quiet, creating == nil, sending == nil, !settings else { return }
         if reload, s.agent == .claude, let l = Transcript.last(id) { sessions[id]?.last = l }
         popped = id; selected = id; mode = .panel
     }
@@ -361,7 +365,7 @@ struct Grip: Equatable { var x = 0, y = 0 }
         popped = nil; settings = false; creating = nil; select(id); mode = .panel
         return true
     }
-    func collapse() { back(); for (k, s) in sessions where s.st == .done || s.st == .error { sessions[k]?.st = .idle }; project = nil; creating = nil; settings = false; mode = .min }
+    func collapse() { back(); for (k, s) in sessions where s.st == .done || s.st == .error { sessions[k]?.st = .idle }; project = nil; creating = nil; settings = false; if sending?.busy != true { sending = nil }; mode = .min }
     func back() {
         if let id = selected, let st = sessions[id]?.st, st == .done || st == .error { sessions[id]?.st = .idle }
         selected = nil
@@ -460,6 +464,80 @@ struct Grip: Equatable { var x = 0, y = 0 }
         terms.add(cwd, claude: (plan || free || Jump.installed ? ["--permission-mode", plan ? "plan" : free ? "bypassPermissions" : "default"] : []) + (p.isEmpty ? [] : ["--", p]))
         terms.shown.insert(cwd); creating = nil; selected = nil; project = cwd
     }
+
+    // MARK: la nube
+
+    /// Enseña qué se enviaría. Aún no sale nada del Mac.
+    func toCloud(_ id: String) {
+        guard let s = sessions[id], s.agent == .claude, sending?.busy != true else { return }
+        guard s.st != .run, s.st != .wait, !pending(id) else { sessions[id]?.notice = T("Espera a que termine para enviarla a la nube"); return }
+        sending = Sending(id: id); sessions[id]?.notice = nil; popped = nil
+        if demo { return }
+        let dir = s.dir.isEmpty ? s.cwd : s.dir
+        Task.detached {
+            let r = Result { try Cloud.check(dir) }
+            await MainActor.run { [self] in
+                guard self.sending?.id == id, self.sending?.step == .checking else { return }
+                switch r {
+                case let .success(c): self.sending?.cargo = c; self.sending?.step = .ready
+                case let .failure(e): self.sending?.step = .failed((e as? Trouble)?.text ?? "\(e)")
+                }
+            }
+        }
+    }
+    func tick(_ file: String) { sending?.picked.formSymmetricDifference([file]) }
+    /// El usuario ha visto la lista y acepta: resume, sube la rama y crea la sesión. Lo de la carpeta no se toca.
+    func ship() {
+        guard let m = sending, m.step == .ready, let s = sessions[m.id], !demo else { return }
+        guard s.st != .run, s.st != .wait, !pending(m.id) else { sending?.step = .failed(T("Espera a que termine para enviarla a la nube")); return }
+        let c = m.cargo, picked = c.untracked.filter(m.picked.contains), left = c.untracked.filter { !m.picked.contains($0) }, b = Cloud.branch(s.title)
+        let task = (unsent["cloud" + m.id]?.text ?? "").trimmingCharacters(in: .whitespacesAndNewlines), cwd = s.cwd
+        sending?.step = .working(T("Claude resume la conversación…"))
+        Task.detached {
+            do {
+                let h = try Cloud.handoff(m.id, in: cwd)
+                await MainActor.run { [self] in self.sending?.step = .working(T("Subiendo la rama a GitHub…")) }
+                let tree = try Cloud.ship(c, picked: picked, branch: b), p = Cloud.prompt(h, c, branch: b, stayed: left, task: task)
+                await MainActor.run { [self] in self.launch(p, Away(id: "", title: s.title, cwd: c.root, tree: tree, branch: b, repo: c.repo, date: Date()), from: m.id) }
+            } catch { await MainActor.run { [self] in self.sending?.step = .failed((error as? Trouble)?.text ?? "\(error)") } }
+        }
+    }
+    /// `claude --cloud` solo funciona en una terminal. Se ve mientras dura: si pregunta algo, contesta el usuario.
+    private func launch(_ p: String, _ a: Away, from id: String) {
+        sending = nil; unsent["cloud" + id] = nil; selected = nil; creating = nil; settings = false
+        let t = terms.add(a.tree, claude: ["--cloud", p]); terms.shown.insert(a.tree); project = a.tree; mode = requests.isEmpty ? .panel : .card
+        Task { @MainActor [weak self, weak t] in
+            var quiet = 0
+            while let t, let self, terms.all[a.tree]?.contains(where: { $0 === t }) == true {
+                try? await Task.sleep(for: .milliseconds(300))
+                if let new = Cloud.created(t.screen) {
+                    away.append(Away(id: new, title: a.title, cwd: a.cwd, tree: a.tree, branch: a.branch, repo: a.repo, date: Date()))
+                    sessions[id]?.notice = T("Sigue en la nube, en la rama %@", a.branch)
+                    terms.remove(t); if project == a.tree { project = nil }
+                    return
+                }
+                quiet = t.busy ? 0 : quiet + 1
+                if quiet > 15 { break }   // Claude ha salido sin crearla: su terminal dice por qué
+            }
+            self?.sessions[id]?.notice = T("No se ha creado la sesión en la nube. Tu trabajo está a salvo aquí y en la rama %@", a.branch)
+        }
+    }
+    /// Descarga la rama en su propia carpeta y abre allí la conversación.
+    func bringBack(_ id: String) {
+        guard let a = away.first(where: { $0.id == id }), !demo, a.note != T("Trayendo…") else { return }
+        func note(_ n: String?) { if let i = away.firstIndex(where: { $0.id == id }) { away[i].note = n } }
+        note(T("Trayendo…"))
+        Task.detached {
+            let r = Result { try Cloud.fetch(a) }
+            await MainActor.run { [self] in
+                if case let .failure(e) = r { return note(T("No se ha podido traer: %@", (e as? Trouble)?.text ?? "\(e)")) }
+                note(nil); self.terms.add(a.tree, claude: ["--teleport", id]); self.terms.shown.insert(a.tree)
+                self.selected = nil; self.creating = nil; self.settings = false; self.project = a.tree; if self.mode == .min { self.mode = .panel }
+            }
+        }
+    }
+    /// Solo la quita de la lista: ni la sesión, ni la rama, ni la carpeta se borran.
+    func forget(_ id: String) { away.removeAll { $0.id == id } }
 
     // MARK: registro de sesiones de Claude (formato interno: si cambia, se ignora)
 

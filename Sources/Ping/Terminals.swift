@@ -19,8 +19,9 @@ import SwiftTerm
         let ok = FileManager.default.fileExists(atPath: cwd, isDirectory: &dir) && dir.boolValue
         if !ok { view.feed(text: "\u{1b}[33m\(T("La carpeta %@ no existe. Esta terminal está en tu carpeta personal.", cwd))\u{1b}[0m\r\n\r\n") }
         // El prompt va como argumento, nunca dentro del texto del comando: así no hay nada que escapar.
-        let bin = env["PING_TEST"] == "1" ? env["PING_CLAUDE_BIN"] ?? "claude" : "claude"
-        let args = claude.map { ["-i", "-c", "\(bin) \"$@\"; exec \(sh) -l", "ping"] + $0 } ?? []
+        // El `claude` del usuario si lo tiene en su shell; si no, el que encuentre Ping.
+        let bin = Claude.binary ?? "claude", find = env["PING_TEST"] == "1" ? "" : "command -v claude >/dev/null && b=claude; "
+        let args = claude.map { ["-i", "-c", "b=$1; shift; \(find)\"$b\" \"$@\"; exec \(sh) -l", "ping", bin] + $0 } ?? []
         view.startProcess(executable: sh, args: args, environment: e, execName: "-" + (sh as NSString).lastPathComponent, currentDirectory: ok ? cwd : NSHomeDirectory())
     }
     /// Colores de la terminal según el modo y los dos colores elegidos.
@@ -32,6 +33,8 @@ import SwiftTerm
         view.installColors(p.map { SwiftTerm.Color(red: UInt16($0 >> 16 & 255) * 257, green: UInt16($0 >> 8 & 255) * 257, blue: UInt16($0 & 255) * 257) })
         view.needsDisplay = true
     }
+    /// Lo que se ve en la terminal.
+    var screen: String { String(decoding: view.getTerminal().getBufferAsData(), as: UTF8.self) }
     /// ¿Hay algo ejecutándose dentro del shell?
     var busy: Bool {
         let p = view.process.shellPid; var kids = [pid_t](repeating: 0, count: 64)
@@ -77,9 +80,9 @@ import SwiftTerm
 
     func active(_ cwd: String) -> Term? { let l = all[cwd] ?? []; return l.first { $0.id == current[cwd] } ?? l.last }
     func show(_ cwd: String) { if active(cwd) == nil { add(cwd) } else { focus = active(cwd) }; shown.insert(cwd) }
-    func add(_ cwd: String, claude: [String]? = nil) {
+    @discardableResult func add(_ cwd: String, claude: [String]? = nil) -> Term {
         let t = Term(cwd: cwd, claude: claude); t.onExit = { [weak self, weak t] in if let t { self?.remove(t) } }
-        focus = t; current[cwd] = t.id; all[cwd, default: []].append(t)
+        focus = t; current[cwd] = t.id; all[cwd, default: []].append(t); return t
     }
     /// La terminal de Ping dentro de la que corre un proceso, si la hay.
     func owner(_ pid: pid_t) -> Term? {

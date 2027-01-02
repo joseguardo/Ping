@@ -36,6 +36,8 @@ Mensajes a una sesión de Claude: tienen que entrar por donde escribes tú. Lo q
 
 La `×` de cada sesión de Claude en la lista la termina (pide un segundo clic): se cierra su proceso y, si en 5 s no ha salido, se fuerza. La conversación queda guardada y se retoma con `claude --resume`. Codex no la tiene: varias sesiones comparten un mismo proceso.
 
+El icono de la nube, junto al campo de texto de una sesión de Claude que no esté trabajando, la continúa en la nube de Anthropic: sigue con el Mac cerrado y se ve en la app de Claude del móvil. Ping enseña antes qué se envía, lo sube a una rama nueva `ping/…` y tu carpeta no cambia. Claude recibe un resumen de la conversación, no la conversación entera. «traer» descarga la rama en `~/.ping/cloud` y abre allí la conversación. Hace falta que «origin» esté en GitHub y que la [app de Claude](https://github.com/apps/claude) pueda escribir en el repositorio. Si es público, cualquiera puede ver la rama.
+
 «Aprobar todo» (en la tarjeta de permiso o dentro de la sesión; pide un segundo clic) permite sin preguntar lo que pida esa sesión, de Claude o de Codex. Las preguntas y los planes siguen llegando, y las reglas `deny` siguen mandando. Se apaga con un clic, al cerrar la sesión o al salir de Ping. En una sesión nueva, «Sin restricciones» abre Claude con `--permission-mode bypassPermissions`. Un cuadrado de color marca las sesiones que no preguntan.
 
 Cada sesión muestra su worktree y su rama («principal» si es la copia normal del repositorio), también si cambia a mitad de sesión. Los worktrees se agrupan con su repositorio.
