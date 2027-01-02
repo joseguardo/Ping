@@ -47,6 +47,7 @@ struct Project: Identifiable { let id: String, name: String, sessions: [Session]
     @Published var note: String?      // aviso del formulario de sesión nueva
     var retry: (() -> Void)?
     var drafts: [UUID: String] = [:]  // planes a medio editar: sobreviven a minimizar la tarjeta
+    @Published var answers: [UUID: Answers] = [:]   // preguntas a medio contestar: también sobreviven
     /// Lo escrito y adjuntado sin enviar en cada campo: sobrevive a minimizar.
     var unsent: [String: (text: String, files: [URL])] = [:]
     let terms = Terminals(), editors = Editors()
@@ -257,7 +258,7 @@ struct Project: Identifiable { let id: String, name: String, sessions: [Session]
     }
     private func finish(_ rid: UUID, _ r: Reply) {
         calls.removeValue(forKey: rid)?.reply(r)
-        requests.removeAll { $0.id == rid }; drafts[rid] = nil; asked[rid] = nil
+        requests.removeAll { $0.id == rid }; drafts[rid] = nil; answers[rid] = nil; asked[rid] = nil
         for k in unsent.keys where k.hasPrefix(rid.uuidString) { unsent[k] = nil }
         if mode == .card, requests.isEmpty { mode = .min }
     }
@@ -268,6 +269,28 @@ struct Project: Identifiable { let id: String, name: String, sessions: [Session]
         finish(r.id, reply)
         if var s = sessions[r.session] { let was = s.st; settle(&s); sessions[r.session] = s; ended(r.session, was) }
     }
+    /// Contesta la pregunta que se ve. Solo se envía cuando todas tienen respuesta.
+    func answer(_ r: Request, _ text: String, picked: Bool) {
+        let qs = r.questions; var a = answers[r.id] ?? Answers()
+        guard qs.indices.contains(a.at) else { return }
+        if picked { unsent[field(r, a.at)] = nil } else { a.picks[a.at] = nil }
+        if a.answer(text, of: qs.count) { resolve(r, r.answer(Dictionary(a.given.map { (qs[$0.key].text, $0.value) }, uniquingKeysWith: { _, n in n }))) } else { answers[r.id] = a }
+    }
+    /// Pasa a otra pregunta sin contestar. Lo que se contestó escribiendo vuelve al campo.
+    func move(_ r: Request, _ d: Int) {
+        let qs = r.questions; var a = answers[r.id] ?? Answers()
+        guard qs.indices.contains(a.at) else { return }
+        // Lo que se cambió en una ya contestada vale al salir: se envía lo que se ve.
+        if let p = a.picks[a.at] { a.change(p.isEmpty ? nil : qs[a.at].options.filter(p.contains).joined(separator: ", ")) }
+        else if let g = a.given[a.at], !qs[a.at].options.contains(g), let t = unsent[field(r, a.at)]?.text, !t.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty { a.change(t) }
+        a.move(d, of: qs.count)
+        let k = field(r, a.at)
+        if let t = a.given[a.at], a.picks[a.at] == nil, !qs[a.at].options.contains(t), unsent[k] == nil { unsent[k] = (t, []) }
+        answers[r.id] = a
+    }
+    func tick(_ r: Request, _ o: String) { var a = answers[r.id] ?? Answers(); a.picks[a.at, default: []].formSymmetricDifference([o]); answers[r.id] = a }
+    /// Clave en `unsent` del campo de una pregunta.
+    func field(_ r: Request, _ i: Int) -> String { r.id.uuidString + "\(i)" }
     /// Aprobar todo en una sesión: también lo que ya estaba esperando.
     func auto(_ id: String, _ on: Bool) {
         guard sessions[id] != nil else { return }

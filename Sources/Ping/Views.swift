@@ -461,6 +461,7 @@ struct Input: View {
     @State private var t = ""
     @State private var files: [URL] = []
     @State private var drop = false
+    @State private var shown = ""   // clave de lo que hay en el campo
     @State private var me = UUID()   // este campo, para el dictado
     @FocusState private var on: Bool
     var voice: Voice { keep.s.voice }
@@ -497,13 +498,14 @@ struct Input: View {
                 for p in ps { _ = p.loadObject(ofClass: URL.self) { u, _ in if let u { DispatchQueue.main.async { add([u]) } } } }
                 return true
             }
-            .onAppear { if let u = keep.s.unsent[keep.key] { t = u.text; files = u.files } else if let a = attach { files = a.s.demoFiles }; if focus { DispatchQueue.main.async { on = true } }
+            .onAppear { load(); if focus { DispatchQueue.main.async { on = true } }
                 voice.enter(.init(id: me, auto: keep.s.sessions[keep.key] != nil, read: { t }, write: { t = $0 }, focus: { on = true }, send: go)) }
             .onDisappear { voice.leave(me) }
-            .onChange(of: keep.key) { if voice.target == me { voice.cancel() } }   // ya es otra pregunta
+            .onChange(of: keep.key) { if voice.target == me { voice.cancel() }; load() }   // ya es otra pregunta
             .onChange(of: t) { save(); voice.typed(me, t) }.onChange(of: files) { save() }
     }
-    func save() { keep.s.unsent[keep.key] = t.isEmpty && files.isEmpty ? nil : (t, files) }
+    func load() { let u = keep.s.unsent[keep.key]; t = u?.text ?? ""; files = u?.files ?? attach?.s.demoFiles ?? []; shown = keep.key }
+    func save() { guard shown == keep.key else { return }; keep.s.unsent[keep.key] = t.isEmpty && files.isEmpty ? nil : (t, files) }
     func add(_ u: [URL]) { for x in u where !files.contains(x) { files.append(x) } }
     func go() {
         let v = t, f = files
@@ -609,17 +611,17 @@ struct Facts: View {
 struct Card: View {
     @ObservedObject var s: Store; let r: Request, x: Session
     @State private var armed = false          // evita aprobar con un clic que ya iba en camino
-    @State private var qi = 0
-    @State private var answers: [String: String] = [:]
-    @State private var picks = Set<String>()
     @State private var draft: String?        // plan que se está editando
     @State private var asking = false        // escribiendo qué cambiar del plan
     @FocusState private var typing: Bool
     @State private var need: CGFloat = 0     // alto de lo que se está escribiendo
     @State private var real: CGFloat = 0     // alto medido del texto; 0 hasta el primer dibujo
     var title: String { [T("Permiso"), T("Pregunta"), T("Plan")][r.kind == .permission ? 0 : r.kind == .question ? 1 : 2] }
-    var q: Question? { r.kind == .question ? r.questions[min(qi, r.questions.count - 1)] : nil }
-    var count: String { r.questions.count > 1 ? "\(qi + 1)/\(r.questions.count)" : "1/\(s.requests.count)" }
+    var qi: Int { s.answers[r.id]?.at ?? 0 }
+    var picks: Set<String> { s.answers[r.id]?.picks[qi] ?? [] }
+    var q: Question? { r.kind == .question ? r.questions[qi] : nil }
+    var several: Bool { r.kind == .question && r.questions.count > 1 }   // el número va entre flechas
+    var count: String { several ? "" : "1/\(s.requests.count)" }
     static let cap = 20_000   // dibujar textos enormes bloquearía el panel
     let full: Int, text0: String
     init(s: Store, r: Request, x: Session) {
@@ -651,7 +653,7 @@ struct Card: View {
     }
     var tall: some View {
         VStack(spacing: 0) {
-            HStack(spacing: 0) { Button { s.mode = .min } label: { HStack { Text(title); Spacer(); Text(count) }.fontWeight(.semibold).foregroundStyle(Color.onAcid).padding(.horizontal, 12).frame(height: 30).contentShape(Rectangle()) }.buttonStyle(.plain).help(T("Minimizar sin responder")); SizeButton(s: s, tint: .onAcid).padding(.trailing, 6) }.background(Color.acid)
+            HStack(spacing: 0) { Button { s.mode = .min } label: { HStack { Text(title); Spacer(); Text(count) }.fontWeight(.semibold).foregroundStyle(Color.onAcid).padding(.horizontal, 12).frame(height: 30).contentShape(Rectangle()) }.buttonStyle(.plain).help(T("Minimizar sin responder")); if several { Steps(s: s, r: r, at: qi) }; SizeButton(s: s, tint: .onAcid).padding(.trailing, 6) }.background(Color.acid)
             Facts([(T("agente"), x.agent.label), (T("repo"), x.repo), (T("sesión"), x.title)]); HLine(); Tree(x: x)
             if draft != nil { message.padding(8).frame(height: room) } else { Fit(max: room) { message.onGeometryChange(for: CGFloat.self) { $0.size.height } action: { real = $0 }.padding(.horizontal, 12).padding(.vertical, 14) }.background(GridBG()) }
             HLine()
@@ -660,7 +662,7 @@ struct Card: View {
                 VStack(spacing: 0) {
                     ForEach(Array(q.options.enumerated()), id: \.offset) { i, o in option(i, o, q).frame(minHeight: 35); HLine() }
                     if q.multi { Btn(T("Enviar"), accent: true) { submit(q) }.frame(height: 35); HLine() }
-                    Field(placeholder: T("Otra respuesta"), focus: false, fill: false, keep: (s, r.id.uuidString + q.text)) { next(q, $0) }
+                    Field(placeholder: T("Otra respuesta"), focus: false, fill: false, keep: (s, s.field(r, qi))) { s.answer(r, $0, picked: false) }
                 }
             } else if r.kind == .plan { planActions } else { HStack(spacing: 0) { actions }.frame(height: 36); if r.automatic { HLine(); AutoButton(s: s, id: r.session).frame(height: 32) } }
         }.frame(width: s.big ? 640 : 340)
@@ -668,9 +670,9 @@ struct Card: View {
     var wide: some View {
         HStack(spacing: 0) {
             Button { s.mode = .min } label: {
-                VStack(alignment: .leading) { Text(title); Spacer(); Text(count); Clock(since: r.at) }.fontWeight(.semibold).foregroundStyle(Color.onAcid)
+                VStack(alignment: .leading) { Text(title); Spacer(); if !several { Text(count) }; Clock(since: r.at) }.fontWeight(.semibold).foregroundStyle(Color.onAcid)
                     .padding(.horizontal, 12).padding(.vertical, 10).frame(width: 92, alignment: .leading).background(Color.acid).contentShape(Rectangle())
-            }.buttonStyle(.plain).help(T("Minimizar sin responder"))
+            }.buttonStyle(.plain).help(T("Minimizar sin responder")).overlay(alignment: .leading) { if several { Steps(s: s, r: r, at: qi).padding(.leading, 5) } }
             VStack(alignment: .leading, spacing: 6) {
                 if draft != nil { message.padding(.leading, -5) } else { ScrollView { message.frame(maxWidth: .infinity, alignment: .leading).onGeometryChange(for: CGFloat.self) { $0.size.height } action: { real = $0 } } }
                 HStack { Text(more ?? "\(x.agent.label) / \(x.repo)\(x.tree.map { " / " + $0 } ?? "") / \(x.title)").foregroundStyle(more == nil ? Color.dim : .accent).lineLimit(1); Spacer(minLength: 0); SizeButton(s: s).padding(.vertical, -4).padding(.trailing, -6) }
@@ -678,7 +680,7 @@ struct Card: View {
             VLine()
             if let q {
                 ForEach(Array(q.options.enumerated()), id: \.offset) { i, o in option(i, o, q).frame(width: 118); VLine() }
-                VStack(spacing: 0) { Field(placeholder: T("Otra"), focus: false, fill: false, keep: (s, r.id.uuidString + q.text), grow: { need = $0 }) { next(q, $0) }; if q.multi { Spacer(minLength: 0); HLine(); Btn(T("Enviar"), accent: true) { submit(q) }.frame(height: 34) } }.frame(width: 118)
+                VStack(spacing: 0) { Field(placeholder: T("Otra"), focus: false, fill: false, keep: (s, s.field(r, qi)), grow: { need = $0 }) { s.answer(r, $0, picked: false) }; if q.multi { Spacer(minLength: 0); HLine(); Btn(T("Enviar"), accent: true) { submit(q) }.frame(height: 34) } }.frame(width: 118)
             } else if r.kind == .plan { planActions.frame(width: 236)
             } else {
                 VStack(spacing: 0) {
@@ -718,16 +720,29 @@ struct Card: View {
     @ViewBuilder var actions: some View { yes; VLine(); if r.alwaysRule != nil { always; VLine() }; no; VLine(); there }
 
     func option(_ i: Int, _ o: String, _ q: Question) -> some View {
-        let on = picks.contains(o)
+        let on = q.multi ? picks.contains(o) : s.answers[r.id]?.given[qi] == o
         let l = s.vertical ? AnyLayout(HStackLayout(alignment: .firstTextBaseline, spacing: 12)) : AnyLayout(VStackLayout(alignment: .leading, spacing: 4))
-        return Hover { if q.multi { if on { picks.remove(o) } else { picks.insert(o) } } else { next(q, o) } } c: {
-            l { Text(q.multi ? (on ? "■" : "□") : "\(i + 1)").foregroundStyle(Color.accent); if !s.vertical { Spacer(minLength: 0) }; Text(o).lineLimit(3).help(o) }
+        return Hover { if q.multi { s.tick(r, o) } else { s.answer(r, o, picked: true) } } c: {
+            l { Text(on ? "■" : q.multi ? "□" : "\(i + 1)").foregroundStyle(Color.accent); if !s.vertical { Spacer(minLength: 0) }; Text(o).lineLimit(3).help(o) }
                 .padding(.horizontal, 12).padding(.vertical, s.vertical ? 8 : 10).frame(maxWidth: .infinity, maxHeight: s.vertical ? nil : .infinity, alignment: .leading)
         }
     }
-    func submit(_ q: Question) { if !picks.isEmpty { next(q, q.options.filter(picks.contains).joined(separator: ", ")) } }
-    func next(_ q: Question, _ a: String) {
-        answers[q.text] = a; picks = []
-        if qi + 1 < r.questions.count { qi += 1 } else { s.resolve(r, r.answer(answers)) }
+    func submit(_ q: Question) { if !picks.isEmpty { s.answer(r, q.options.filter(picks.contains).joined(separator: ", "), picked: true) } }
+}
+/// ‹ 2/3 ›: pasar de una pregunta a otra sin contestar.
+struct Steps: View {
+    @ObservedObject var s: Store; let r: Request, at: Int
+    var body: some View {
+        let n = r.questions.count
+        HStack(spacing: 0) {
+            arrow("chevron.left", T("Pregunta anterior"), -1, at > 0)
+            Text("\(at + 1)/\(n)").fontWeight(.semibold).monospacedDigit().foregroundStyle(Color.onAcid).fixedSize()
+            arrow("chevron.right", T("Pregunta siguiente"), 1, at + 1 < n)
+        }
+    }
+    func arrow(_ icon: String, _ name: String, _ d: Int, _ on: Bool) -> some View {
+        Button { s.move(r, d) } label: {
+            Image(systemName: icon).font(.system(size: 11, weight: .bold)).foregroundStyle(Color.onAcid).opacity(on ? 1 : 0.3).frame(width: 24, height: 26).contentShape(Rectangle())
+        }.buttonStyle(.plain).disabled(!on).help(name).accessibilityLabel(name)
     }
 }

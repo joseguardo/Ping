@@ -104,6 +104,7 @@ private let english: [String: String] = [
     "Hay más: desplaza para verlo todo": "There's more: scroll to see it all",
     "Texto del plan": "Plan text",
     "Minimizar sin responder": "Minimize without answering",
+    "Pregunta anterior": "Previous question", "Pregunta siguiente": "Next question",
     "Enviar": "Send", "Otra respuesta": "Another answer", "Otra": "Other",
     "Aprobar mi versión": "Approve my version", "Descartar cambios": "Discard changes",
     "Qué hay que cambiar": "What should change", "Cancelar": "Cancel",

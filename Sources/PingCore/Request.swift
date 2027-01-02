@@ -4,6 +4,22 @@ public struct Question {
     public let text: String, options: [String], multi: Bool
 }
 
+/// Lo contestado hasta ahora en una tarjeta con varias preguntas, por posición.
+public struct Answers {
+    public private(set) var at = 0, given: [Int: String] = [:]
+    public var picks: [Int: Set<String>] = [:]   // casillas marcadas, enviadas o no
+    public init() {}
+    /// Guarda la respuesta a la pregunta actual y pasa a la siguiente sin contestar, volviendo a las saltadas. True si ya están todas.
+    public mutating func answer(_ a: String, of n: Int) -> Bool {
+        given[at] = a
+        guard let i = (1...max(n, 1)).lazy.map({ [at] in (at + $0) % max(n, 1) }).first(where: { given[$0] == nil }) else { return true }
+        at = i; return false
+    }
+    /// Cambia una respuesta ya dada sin moverse de pregunta; nil la deja sin contestar.
+    public mutating func change(_ a: String?) { if given[at] != nil { given[at] = a } }
+    public mutating func move(_ d: Int, of n: Int) { at = min(max(at + d, 0), max(n - 1, 0)) }
+}
+
 /// Algo que un agente está pidiendo, y cómo contestarle en su formato.
 public struct Request: Identifiable {
     public enum Kind { case permission, question, plan }

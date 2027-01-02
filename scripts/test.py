@@ -180,6 +180,19 @@ try:
     ok("dictar: en una pregunta rellena la respuesta, sin enviarla sola", (x["state"], x["requests"], y) == ("idle", 1, "verde") and dec(p)["updatedInput"]["answers"] == {"¿Color?": "verde"}, (x, y))
     cmd("ui", mode="panel", select="d2"); time.sleep(.3); V(auto=False); talk("hi", lang="en"); V("press"); time.sleep(.3); x = V(); V("esc", lang="es"); V(tongue="es"); V("press"); time.sleep(.3); y = V(); V("esc"); V(tongue="auto")
     ok("dictar: en automático empieza por el último idioma; elegido uno, solo ese", (x["first"], x["both"], y["first"], y["both"]) == ("en", True, "es", False), (x, y))
+    QS = {"questions": [{"question": q, "options": [{"label": "a"}, {"label": "b"}]} for q in ("¿1?", "¿2?", "¿3?")]}
+    ask = lambda: (cmd("ui"), hook("claude", "PermissionRequest", "d3", tool_name="AskUserQuestion", tool_input=QS), time.sleep(.5))[1]
+    got = lambda p: dec(p)["updatedInput"]["answers"]
+    p = ask(); cmd("pick", "d3", text="a"); x = cmd("move", "d3", by=-1)["at"]; y = cmd("pick", "d3", text="b")["at"]; cmd("pick", "d3", text="a"); z = p.poll(); cmd("pick", "d3", text="a")
+    ok("preguntas: se puede volver y cambiar una respuesta", (x, y, z) == (0, 1, None) and got(p) == {"¿1?": "b", "¿2?": "a", "¿3?": "a"}, (x, y, z))
+    p = ask(); cmd("move", "d3", by=-1); cmd("pick", "d3", text="a"); cmd("move", "d3"); x = cmd("move", "d3")["at"]; cmd("toggle"); cmd("show"); y = cmd("pick", "d3", text="b"); z = p.poll(); cmd("pick", "d3", text="a")
+    ok("preguntas: no se envía con una saltada, y minimizar no pierde nada", (x, y["at"], y["requests"], z) == (2, 1, 1, None) and got(p) == {"¿1?": "a", "¿2?": "a", "¿3?": "b"}, (x, y, z))
+    p = ask(); cmd("keys", "d3", text="uno"); cmd("move", "d3"); x = field("d3"); cmd("keys", "d3", text="dos"); cmd("move", "d3", by=-1); y = field("d3"); cmd("keys", "d3", text="\n"); z = field("d3"); cmd("move", "d3", by=-1); w = field("d3"); cmd("move", "d3"); time.sleep(.3); cmd("keys", "d3", text="\n"); time.sleep(.3); cmd("pick", "d3", text="a")
+    ok("preguntas: cada una guarda lo que se escribió en ella", (x, y, z, w) == ("", "uno", "dos", "uno") and got(p) == {"¿1?": "uno", "¿2?": "dos", "¿3?": "a"}, (x, y, z, w))
+    QS["questions"][0]["multiSelect"] = True; p = ask(); cmd("tick", "d3", text="a"); cmd("pick", "d3", text="a"); cmd("keys", "d3", text="uno\n"); time.sleep(.3); cmd("move", "d3", by=-1); time.sleep(.3); cmd("keys", "d3", text="X"); y = field("d3"); cmd("move", "d3", by=-1); cmd("tick", "d3", text="b"); cmd("move", "d3"); cmd("move", "d3"); cmd("pick", "d3", text="b")
+    ok("preguntas: lo cambiado al volver vale aunque se salga con la flecha", got(p) == {"¿1?": "a, b", "¿2?": y, "¿3?": "b"} and y != "uno" and "X" in y, y)
+    p = ask(); cmd("tick", "d3", text="a"); cmd("pick", "d3", text="a"); cmd("move", "d3", by=-1); cmd("tick", "d3", text="a"); cmd("move", "d3"); cmd("pick", "d3", text="a"); x = cmd("pick", "d3", text="b"); z = p.poll(); cmd("pick", "d3", text="b")
+    ok("preguntas: quitar todas las casillas la deja sin contestar", (x["at"], x["requests"], z) == (0, 1, None) and got(p)["¿1?"] == "b", (x, z))
     V("press"); time.sleep(.3); V("deny"); x = V(); ok("dictar: sin permiso dice dónde darlo", x["state"] == "idle" and "Micrófono" in x["note"], x)
     for n in ("d2", "d3"): end(hook("claude", "SessionEnd", n))
     cmd("ui")

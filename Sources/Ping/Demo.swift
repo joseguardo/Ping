@@ -3,7 +3,7 @@ import Foundation
 import PingCore
 
 @MainActor enum Demo {
-    static let scenes = ["idle", "run", "wait", "ask", "plan", "long", "done", "panel", "detail", "empty", "md", "mdplan", "files", "md2", "term", "projterm", "new", "planedit", "auto", "settings", "working", "voice", "count"]
+    static let scenes = ["idle", "run", "wait", "ask", "asks", "plan", "long", "done", "panel", "detail", "empty", "md", "mdplan", "files", "md2", "term", "projterm", "new", "planedit", "auto", "settings", "working", "voice", "count"]
     static func load(_ s: Store, _ n: String) {
         func mk(_ id: String, _ a: Agent, _ name: String, _ repo: String, _ st: St, _ sec: Double, _ last: String) -> Session {
             Session(id: id, agent: a, name: name, cwd: "/x/" + repo, st: st, since: Date(timeIntervalSinceNow: -sec), last: last)
@@ -14,7 +14,7 @@ import PingCore
                  mk("3", .codex, "Flaky tests", "web", x, 41, "Found the test that sometimes fails."),
                  mk("4", .claude, "New icons", "web", ["done", "panel", "detail"].contains(n) ? .done : .idle, 360, "Replaced all 14 icons and the build passes. Light mode still needs a check."),
                  mk("5", .codex, "Document the API", "docs", .idle, 2820, "All 9 public endpoints are documented.")]
-        if n == "ask" { l[2] = mk("3", .claude, "Flaky tests", "web", .wait, 41, "") }
+        if n == "ask" || n == "asks" { l[2] = mk("3", .claude, "Flaky tests", "web", .wait, 41, "") }
         if n == "empty" { l = [] }
         for (i, t, b) in [(0, nil, "main"), (1, "email-signup", "feat/email-signup"), (2, nil, "main"), (3, "new-icons", "new-icons")] as [(Int, String?, String)] where i < l.count { l[i].place = Place(main: l[i].cwd, tree: t, branch: b) }
         s.sessions = Dictionary(uniqueKeysWithValues: l.map { ($0.id, $0) }); s.selected = nil
@@ -54,11 +54,14 @@ import PingCore
         case "mdplan": s.requests = [rq("2", "ExitPlanMode", ["plan": md])]
         case "wait", "panel": s.requests = [rq("2", "Bash", ["command": cmd], rule)]
         case "ask": s.requests = [rq("3", "AskUserQuestion", ["questions": [["question": "What should I do with the flaky test?", "multiSelect": false, "options": [["label": "Fix the cause"], ["label": "Retry 3 times"], ["label": "Skip it for now"]]] as JSON]])]
+        case "asks":
+            s.requests = [rq("3", "AskUserQuestion", ["questions": [["question": "What should I do with the flaky test?", "options": [["label": "Fix the cause"], ["label": "Retry 3 times"]]], ["question": "Which browsers should I cover?", "multiSelect": true, "options": [["label": "Safari"], ["label": "Chrome"], ["label": "Firefox"]]], ["question": "Where should it run?", "options": [["label": "On every push"], ["label": "Nightly"]]]] as [JSON]])]
+            s.answer(s.requests[0], "Fix the cause", picked: true); s.answers[s.requests[0].id]?.picks[1] = ["Safari"]
         case "plan": s.requests = [rq("2", "ExitPlanMode", ["plan": "1. Add the email_verified column\n2. Backfill it from the signup log\n3. Require it at login\n4. Test on staging"])]
         case "long": s.requests = [rq("2", "Bash", ["command": (1...30).map { "psql -c \"update users set shard = \($0) where id % 30 = \($0 - 1)\"" }.joined(separator: "\n")], rule)]
         default: s.requests = []
         }
-        s.mode = ["wait", "ask", "plan", "long", "mdplan", "planedit"].contains(n) ? .card : ["panel", "detail", "empty", "md", "files", "md2", "term", "projterm", "new", "settings", "working", "voice", "count"].contains(n) ? .panel : .min
+        s.mode = ["wait", "ask", "asks", "plan", "long", "mdplan", "planedit"].contains(n) ? .card : ["panel", "detail", "empty", "md", "files", "md2", "term", "projterm", "new", "settings", "working", "voice", "count"].contains(n) ? .panel : .min
         if n == "auto" { s.sessions["4"]?.auto = true; s.mode = .panel }
         s.settings = n == "settings"
         s.creating = n == "new" ? "/x/web" : nil
@@ -99,6 +102,9 @@ import PingCore
             return c.reply(Reply(stdout: Wire.text(["text": t.map { String(decoding: $0.view.getTerminal().getBufferAsData(), as: UTF8.self) } ?? "", "busy": t?.busy ?? false] as JSON)))
         case "open": s.project = nil; if let p = s.sessions[id]?.pid, s.terms.owner(p) != nil { s.open(id) }; return c.reply(Reply(stdout: Wire.text(["project": s.project ?? ""])))
         case "answer": if let r { s.resolve(r, r.answer(m["answers"] as? [String: String] ?? [:])) }
+        case "pick": if let r { s.answer(r, m["text"] as? String ?? "", picked: true) }
+        case "tick": if let r { s.tick(r, m["text"] as? String ?? "") }
+        case "move": if let r { s.move(r, m["by"] as? Int ?? 1) }
         case "send": s.send(m["text"] as? String ?? "", to: id, files: (m["files"] as? [String] ?? []).map { URL(fileURLWithPath: $0) })
         case "keys":   // teclas de verdad en el campo del prompt: «\n» es Intro y «⇧» es Mayús+Intro
             func field(_ v: NSView?) -> NSTextField? { guard let v else { return nil }; if let f = v as? NSTextField, f.isEditable { return f }; return v.subviews.lazy.compactMap(field).first }
@@ -162,7 +168,7 @@ import PingCore
         default: break
         }
         let x = s.sessions[id]
-        c.reply(Reply(stdout: Wire.text(["st": x.map { "\($0.st)" } ?? "none", "last": x?.last ?? "", "name": x?.title ?? "", "notice": x?.notice ?? "", "tree": x?.tree ?? "", "branch": x?.branch ?? "", "project": x?.project ?? "", "free": x?.free ?? false, "requests": s.requests.filter { $0.session == id }.count, "all": s.requests.count, "mode": "\(s.mode)", "selected": s.selected ?? "", "popped": s.popped ?? "", "body": r?.body ?? ""] as JSON)))
+        c.reply(Reply(stdout: Wire.text(["st": x.map { "\($0.st)" } ?? "none", "last": x?.last ?? "", "name": x?.title ?? "", "notice": x?.notice ?? "", "tree": x?.tree ?? "", "branch": x?.branch ?? "", "project": x?.project ?? "", "free": x?.free ?? false, "requests": s.requests.filter { $0.session == id }.count, "all": s.requests.count, "mode": "\(s.mode)", "selected": s.selected ?? "", "popped": s.popped ?? "", "body": r?.body ?? "", "at": r.flatMap { s.answers[$0.id]?.at } ?? 0] as JSON)))
     }
 }
 /// Oído de las pruebas: dice lo que se le manda y no toca el micrófono.
